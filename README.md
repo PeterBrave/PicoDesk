@@ -4,6 +4,10 @@
 
 个人实验项目，和 PICO、OpenAI 没有隶属关系。Skydive 在 Mac 上运行。这个仓库只提供连接两端的工具。
 
+[![PICO Space Pro 视野示意，左侧是视频窗口，右侧悬浮着 Skydive 任务状态和快捷按钮](docs/headset-view.png)](docs/headset-view.png)
+
+*左边看视频，右边看 Skydive 正在做什么。此图基于 PICO Space Pro 实机截图，已用 AI 遮挡人像和评论信息，部分小字有重绘。*
+
 ## 先试投屏
 
 准备一台 Mac、Python 3.9+、[Android Platform Tools](https://developer.android.com/tools/releases/platform-tools) 和一根 USB 数据线。在 PICO OS 6 打开 USB 调试，只连接一台设备，确认信任这台 Mac。确保终端能找到 `adb`。
