@@ -1,0 +1,845 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PICO 远程控制台</title>
+<style>
+:root{font:14px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft Yahei",sans-serif;color:#1b2940;background:#f3f5f9;--blue:#2558dc;--muted:#69778e;--line:#e0e5ee;--soft:#edf2ff;--pad:clamp(14px,1.6vw,28px);--r:16px}
+*{box-sizing:border-box}
+body,h1,h2,p{margin:0}
+button,input{font:inherit;color:inherit;min-width:0}
+button{cursor:pointer;display:inline-flex;gap:7px;align-items:center;justify-content:center;background:#fff;border:1px solid #dce2ec;padding:0 12px;border-radius:9px;font-weight:500;min-height:36px;white-space:nowrap;transition:background .12s,box-shadow .12s}
+button:hover:enabled{background:#f1f5ff;border-color:#b9c9ed}
+button:active:enabled{background:#e3ebff}
+button:disabled,input:disabled{opacity:.48;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid #91b1fe;outline-offset:1px}
+button.primary{color:#fff;background:var(--blue);border-color:transparent}
+button.primary:hover:enabled{background:#1749ca}
+svg{height:18px;width:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;flex:none}
+[hidden]{display:none!important}
+.row,header,.device,.brand,.metric,.toolbar,.segments,.foot,.app,.heading,.keys{display:flex;align-items:center}
+.brand,.device,.metric,.app,.heading,.keys{gap:9px}
+header,.toolbar,.foot,.heading{justify-content:space-between}
+header{padding:0 var(--pad);height:72px;background:#fff;border-bottom:1px solid var(--line);gap:12px}
+.brand{gap:12px;flex:none}
+.brand>svg{background:linear-gradient(155deg,#4b87fd,#1b48c9);color:white;width:37px;height:37px;border-radius:11px;padding:6px;box-shadow:0 2px 5px #245adc20}
+h1{font-size:19px;font-weight:650;letter-spacing:-.5px}
+.device{padding-left:19px;border-left:1px solid var(--line);margin-left:8px;color:#566680;font-weight:500;min-width:0}
+#battery{display:flex;gap:5px;align-items:center;font-variant-numeric:tabular-nums}
+#battery svg{width:22px;height:22px}
+.metric{margin-left:auto;color:var(--muted);font-size:13px;gap:16px;white-space:nowrap}
+#live{display:flex;align-items:center;gap:7px;color:#6b7281;font-weight:650;letter-spacing:.4px}
+#live:before{content:"";width:7px;height:7px;background:currentColor;border-radius:50%}
+#live.on{color:#098664}
+#live.on:before{box-shadow:0 0 0 4px #e2f6ed}
+#live.wait{color:#ad6507}
+#pause{min-height:38px;margin-left:5px}
+kbd{font:11px/1.5 -apple-system,sans-serif;border:1px solid #d7ddea;border-radius:4px;padding:0 4px;color:#768399}
+main{display:grid;grid-template-columns:minmax(0,1fr) clamp(290px,25vw,360px);gap:var(--pad);padding:var(--pad);height:calc(100dvh - 72px);min-height:565px}
+article,aside{background:#fff;border:1px solid var(--line);border-radius:var(--r);box-shadow:0 3px 14px #1d355709;overflow:hidden;min-width:0}
+article{display:flex;flex-direction:column;padding:0 13px}
+.toolbar{padding:14px 3px;gap:8px}
+.segments{background:#edf0f6;border-radius:11px;padding:4px;flex:none}
+.segments button{border:0;background:transparent;min-height:32px;color:#606e85;font-size:13px}
+.segments .selected,.segments .selected:hover:enabled{color:var(--blue);background:white;box-shadow:0 1px 4px #17294620}
+#screenTitle{font-weight:600;font-size:14px}
+.ellipsis{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.stage{background:#131a26;min-height:0;flex:1;position:relative;border-radius:11px;overflow:hidden;color:#f8fafe;display:grid;place-items:center}
+#frame{display:block;position:absolute;inset:0;margin:auto;user-select:none;-webkit-user-drag:none;touch-action:none;max-width:100%;max-height:100%;cursor:default}
+#frame.interactive{cursor:crosshair}
+#placeholder{text-align:center;padding:22px;max-width:420px}
+#placeholder>svg{width:47px;height:47px;color:#99abc7;stroke-width:1.3;margin-bottom:12px}
+#big{font-weight:600;font-size:18px}
+#detail{margin:8px 0 16px;font-size:14px;color:#aebbd0;overflow-wrap:anywhere}
+#dot{position:absolute;pointer-events:none;width:24px;height:24px;border-radius:50%;border:2px solid white;background:#337affaa;transform:translate(-50%,-50%);box-shadow:0 0 1px 2px #2458dc}
+.foot{min-height:48px;padding:0 4px;font-size:13px;color:var(--muted);gap:12px}
+#hint.warn{color:#af4827}
+#latency{font-size:11px;line-height:1.25;max-width:38%;color:var(--muted)}#stats{white-space:nowrap;font-variant-numeric:tabular-nums;font-size:12px}
+aside{display:flex;flex-direction:column;overflow:auto;--space:clamp(13px,2vh,24px)}
+section{padding:var(--space) 17px;position:relative}
+section+section{border-top:1px solid #e9edf4}
+h2{font-size:14px;font-weight:650}
+.heading{margin-bottom:11px}
+.link{font-size:13px;min-height:24px;border:none;padding:0 3px;color:var(--blue);gap:4px}
+.link svg{width:15px}
+#windowbox{flex:1 1 auto;display:flex;flex-direction:column;min-height:130px}
+#windows{flex:1;height:0;overflow:auto;scrollbar-width:thin}
+.app{width:100%;border:0;border-radius:8px;text-align:left;justify-content:flex-start;padding:4px 9px;min-height:39px;font-size:13px;gap:8px}
+.app small{margin-left:auto;font-size:11px;color:#73819a;font-weight:400}
+.app.active,.app.active:hover:enabled{color:var(--blue);background:var(--soft);font-weight:600}
+.app.active small{color:var(--blue)}
+.empty{display:grid;place-items:center;text-align:center;color:var(--muted);padding:14px 6px;font-size:13px;height:100%;min-height:48px}
+.shortcuts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.shortcuts button{padding:0 6px}
+.shortcuts svg{color:var(--blue)}
+.keys{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px}
+.keys button{padding:0 3px;font-size:13px;gap:4px}
+.keys .arrow{background:#f5f7fb}
+.keys .arrow svg{width:20px;height:20px}
+.keys .ok{background:var(--soft);color:var(--blue);border-color:#ccdafe;font-weight:650}
+input{background:#f7f9fc;border:1px solid #dce2ec;border-radius:9px;padding:0 10px;min-height:37px;width:100%}
+input::placeholder{color:#7f8aa0;font-size:13px}
+form{gap:7px}
+#keyboard{margin-top:8px}
+#keyboard button{font-size:12px}
+dialog{border:1px solid var(--line);border-radius:19px;box-shadow:0 25px 85px #09183438;padding:18px;width:min(430px,92vw);color:inherit}
+dialog::backdrop{background:#18274357;backdrop-filter:blur(5px)}
+#items{max-height:55vh;overflow:auto;margin-top:12px}
+#items .app{padding:9px;min-height:42px}
+@media(min-width:751px) and (max-height:785px){
+header{height:59px}main{height:calc(100dvh - 59px);padding:12px;gap:12px}
+aside{--space:10px}.heading{margin-bottom:7px}.keys button,.shortcuts button{min-height:32px}
+.app{min-height:34px}#windowbox{min-height:100px}.toolbar{padding:10px 3px}.foot{min-height:41px}
+}
+@media(max-width:980px){.device{border:0;padding:0;margin:0}#model,#speed{display:none}.brand{gap:8px}#pause kbd{display:none}.metric{gap:11px}.segments button{padding:0 8px}.foot{font-size:12px}}
+@media(max-width:750px){
+header{height:58px;position:sticky;top:0;z-index:4;padding:0 12px;gap:8px}
+h1{font-size:16px}.brand>svg{width:29px;height:29px;padding:4px;border-radius:8px}.device{display:none}
+#pause{min-height:33px;margin:0;font-size:13px;padding:0 10px}#pause svg{width:15px}
+main{height:auto;display:block;padding:10px;min-height:0}
+article{padding:0 8px}.stage{min-height:220px;height:min(48vh,70vw);flex:auto}
+.toolbar{padding:9px 0}.segments button{padding:0 8px;gap:4px;min-height:29px;font-size:12px}
+.segments svg{width:15px}#screenTitle{font-size:12px}
+.foot{min-height:40px;gap:5px;flex-wrap:wrap;padding:5px 2px}
+#stats{font-size:11px}
+aside{margin-top:10px;--space:12px}#windowbox{min-height:auto}#windows{flex:auto;height:auto;max-height:145px}
+}
+#follow{font-size:13px}
+#follow:before,#viewState:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#acb7ca}
+#follow.linked:before,#viewState.linked:before{background:#0caa78;box-shadow:0 0 0 3px #e5f7f1}
+#follow.captured{color:#2558dc;background:#edf2ff;border-color:#cddcff}
+#viewState{display:flex;gap:8px;align-items:center}
+#companion p{line-height:1.65;color:#60718c;font-size:13px;margin:8px 0}
+#companion h2{font-size:16px}
+#companion .heading{margin-bottom:6px}
+#companion #captionStatus{color:#29466a;overflow-wrap:anywhere}
+#companion .sub{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
+#companionMsg{color:#a44924!important;overflow-wrap:anywhere}
+#noteForm{display:flex;align-items:center;gap:10px;padding:0 3px 13px}
+#noteForm label{white-space:nowrap;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600}
+#noteForm label svg{color:var(--blue)}
+#noteForm input{min-width:0;flex:1}
+#noteForm button{font-size:13px;background:#edf2ff;color:var(--blue);border-color:#cddcff}
+#inputHelp{font-size:11px;font-weight:400;color:#75849d;text-align:right}
+@media(max-width:750px){#follow{min-height:33px;padding:0 7px;font-size:12px}.metric{gap:8px}#noteForm label svg{display:none}#noteForm{gap:6px;padding:0 0 8px}#noteForm button{padding:0 8px}}
+@media(max-width:520px){.brand>svg,#live{display:none}header{padding:0 9px}h1{font-size:14px}#pause{padding:0 7px}#noteForm label{font-size:12px}}
+.toolbar{flex-wrap:wrap}
+#mouseTools{display:flex;gap:7px;align-items:center}
+#mouseTools button{font-size:13px;padding:0 10px}
+#mouse[aria-pressed=true]{background:#e7efff;color:var(--blue);border-color:#b5caff}
+#mouse:before{content:'';width:7px;height:7px;background:#a6afbf;border-radius:50%}
+#mouse[aria-pressed=true]:before{background:var(--blue)}
+#notInstalled{color:#ac5606}
+#frame.track{cursor:move}
+#frame.frozen{cursor:default}
+@media(max-width:750px){
+.stage{height:min(43vh,63vw)}
+#mouseTools button{font-size:12px;padding:0 8px;min-height:32px}
+#mouseTools{gap:6px}
+#windowbox{max-height:150px}#windows{max-height:99px}
+.app{min-height:32px}aside{--space:8px;display:grid;grid-template-columns:1fr 1fr;align-items:start}
+section{min-width:0;padding:10px 12px}
+section+section{border:0}
+section:nth-child(even){border-left:1px solid var(--line)}
+section:nth-child(n+3){border-top:1px solid var(--line)}
+.heading{margin-bottom:5px}
+.keys{gap:5px}.keys button{min-height:31px}
+}
+@media(max-width:570px){aside{display:flex;align-items:stretch}section+section{border-top:1px solid var(--line)}
+#mouseTools{width:100%}#mouseTools button{flex:1}}
+@media(min-width:751px) and (max-width:890px){#mouseTools{width:100%}#mouseTools button{flex:1}}
+#castPreview{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+#frame.overCast{opacity:0}
+#castButton{font-size:12px;padding:0 9px;white-space:nowrap}
+#castButton[aria-pressed=true]{color:#1952b3;background:#edf4ff}
+@media(max-width:980px){#stats{white-space:normal;text-align:right}}
+#swipes{display:flex;gap:6px}#swipes button{padding:0 13px;min-width:49px}
+#latency{background:transparent;border:none;height:auto;min-height:0;white-space:normal;text-align:left;padding:2px;line-height:1.35;color:#245aad;cursor:pointer}
+#metrics{width:min(540px,94vw)}#timingBody{line-height:1.75;font-size:13px}#timingBody div{display:flex;gap:12px;justify-content:space-between;border-bottom:1px solid #eef1f5;padding:5px 0}
+#timingBody b{font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<header>
+<div class="brand"><i data-i="headset"></i><h1>PICO 远程控制台</h1></div>
+<div class="device"><span id="model" class="ellipsis">等待设备</span><span id="battery" hidden><i data-i="battery"></i><span id="charge"></span></span></div>
+<div class="metric"><span id="live">连接中</span><span id="speed"></span><button id="follow">悬浮球</button><button id="pause"><i data-i="pause"></i>暂停<kbd>Esc</kbd></button></div>
+</header>
+<main>
+<article>
+<div class="toolbar">
+<div class="segments"><button id="fov"><i data-i="eye"></i>头显视野</button><button id="window"><i data-i="pointer"></i>窗口点按</button></div>
+<button id="castButton" hidden title="需先在 Mac 打开 PICO 官方投屏。仅选择投屏窗口或标签页，不共享音频。">接入投屏窗口</button>
+<div id="mouseTools"><button id="mouse" aria-pressed="false" disabled>系统鼠标</button><button class="primary" id="mouseClick" disabled>按当前指针点击</button></div>
+<div id="swipes" hidden><button id="swipeUp" title="向上短滑当前窗口">上滑</button><button id="swipeDown" title="向下短滑当前窗口">下滑</button></div>
+<span id="screenTitle" class="ellipsis"></span>
+</div>
+<div class="stage" id="stage">
+<video id="castPreview" muted playsinline disablepictureinpicture hidden></video>
+<img id="frame" alt="头显实时画面" draggable="false" hidden>
+<div id="placeholder"><i data-i="headset"></i><p id="big">正在连接头显</p><p id="detail"></p><button class="primary" data-key="WAKEUP" id="wake" hidden>唤醒设备</button></div>
+<div id="dot" hidden></div>
+</div>
+<div class="foot"><span id="hint" role="status">正在读取设备状态</span><button id="latency" hidden></button><span id="stats"></span></div>
+<form id="noteForm"><label for="note"><i data-i="headset"></i>给我留言</label><input id="note" aria-label="给我留言" autocomplete="off" placeholder="通过原生字幕显示回复"><button type="submit">发送留言</button></form>
+</article>
+<aside>
+<section id="windowbox">
+<div class="heading"><h2>应用窗口</h2><button id="auto" class="link"><i data-i="target"></i>跟随焦点</button></div>
+<div id="windows"><p class="empty">等待窗口列表</p></div>
+</section>
+<section>
+<div class="heading"><h2>启动应用</h2><button class="link" id="open"><i data-i="search"></i>全部应用</button></div>
+<div class="shortcuts"><button id="browser"><i data-i="globe"></i>浏览器</button><button id="settings"><i data-i="settings"></i>设置</button></div>
+</section>
+<section>
+<div class="heading"><h2>遥控按键</h2></div>
+<div class="keys">
+<button data-key="BACK"><i data-i="back"></i>返回</button>
+<button class="arrow" data-key="DPAD_UP" aria-label="向上" title="向上"><i data-i="up"></i></button>
+<button data-key="HOME"><i data-i="home"></i>主页</button>
+<button class="arrow" data-key="DPAD_LEFT" aria-label="向左" title="向左"><i data-i="left"></i></button>
+<button class="ok" data-key="DPAD_CENTER">确定</button>
+<button class="arrow" data-key="DPAD_RIGHT" aria-label="向右" title="向右"><i data-i="right"></i></button>
+<button data-key="APP_SWITCH">多任务</button>
+<button class="arrow" data-key="DPAD_DOWN" aria-label="向下" title="向下"><i data-i="down"></i></button>
+<button data-key="ENTER"><i data-i="enter"></i>回车</button>
+</div>
+</section>
+<section>
+<div class="heading"><h2>头显输入</h2><span id="inputHelp">粘贴中文将更改头显剪贴板</span></div>
+<form class="row" id="send"><input id="text" aria-label="头显输入文字" placeholder="先点头显里的输入框" autocomplete="off"><button class="primary" type="submit">发送</button></form>
+<div class="keys" id="keyboard"><button data-key="TAB">Tab</button><button data-key="DEL"><i data-i="del"></i>退格</button><button data-key="WAKEUP">唤醒</button></div>
+</section>
+</aside>
+</main>
+<dialog id="companion" aria-labelledby="followTitle">
+<div class="heading"><h2 id="followTitle">Orbit 随行</h2><button class="link" id="closeCompanion">关闭</button></div>
+<p><span id="orbTip">字幕与小花可以悬浮在其他应用上方。PICO 系统决定空间位置。</span><span id="notInstalled">请先在 PICO 安装 Orbit 随行。未安装时仍可投屏和操作。</span></p>
+<div class="heading"><span id="viewState">等待连接</span><button id="startCompanion" class="primary">打开原生字幕</button></div>
+<div id="orbOptions" style="margin:14px 0 18px">
+<div style="display:flex;gap:6px;flex-wrap:wrap"><button id="orbLeft">球在左侧</button><button id="orbRight">球在右侧</button><button id="orbWindow">可拖动窗口</button><button id="orbOff">关闭悬浮球</button></div>
+<p>长字幕可在小花上方直接上下拖动。左键申请或确认启动，中间 × 退出 Mac 上的 Skydive，右键重新定位随行窗口。</p>
+</div>
+<div class="heading sub"><b>Skydive</b><span id="skyLive" role="status"></span></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button id="skyStart" class="primary">启动语音</button><button id="skyStop">退出 Skydive</button><button id="voiceArm">开启口令</button></div>
+<p id="skyTitle" style="font-weight:600;color:#245aad" hidden></p><p id="voiceHelp"></p>
+<p>PICO 麦克风通过 USB 传给 Mac 识别本地口令。说「小花启动」，看到提示后 12 秒内说「确认启动」。说「小花退出」彻底关闭。后台聆听也消耗用量，暂停控制台不会退出 Skydive。</p>
+<div class="heading sub"><b>Skydive 回复</b><button id="captions">开启回复同步</button></div>
+<p id="captionStatus" role="status">未开启</p>
+<p>通过 USB 同步 Mac 小花原窗和当前可见的文字气泡。文字识别可能有误。识别较慢时会直接重排字形。</p>
+<p>也可用画面下方的「给我留言」直接向头显发送文字。</p>
+<p id="companionMsg" role="status"></p>
+</dialog>
+<dialog id="metrics" aria-labelledby="metricsTitle">
+<div class="heading"><h2 id="metricsTitle">操作耗时</h2><button class="link" id="closeMetrics">关闭</button></div>
+<div id="timingBody"></div>
+<p>指令从浏览器发出开始计时。ADB 用时包含手势本身。新预览指回执后才开始采集的首张可见帧，画面内容可能还没有变化。语音和应用内部处理时间未知。</p>
+</dialog>
+<dialog id="launcher">
+<div class="heading"><h2>全部应用</h2><button class="link" id="close">关闭</button></div>
+<input id="search" type="search" aria-label="搜索应用" placeholder="搜索名称或包名" autocomplete="off">
+<div id="items"></div>
+</dialog>
+<script>
+const token='__TOKEN__';
+const $=id=>document.getElementById(id);
+const paths={
+headset:'M4 5h16c1.5 0 2 1.5 2 3l1 7c0 2-1 4-3 4h-3c-2 0-3-3-5-3s-3 3-5 3H4c-2 0-3-2-3-4l1-7c0-1.5.5-3 2-3ZM6 9h3m6 0h3',
+eye:'M1 12Q12-4 23 12Q12 28 1 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+pointer:'M4 3l16 8-7 2-3 8Z',pause:'M8 5v14M16 5v14',play:'M6 4v16l13-8Z',battery:'M2 6h17v12H2zM22 10v4M5 9v6m3-6v6m3-6v6',
+globe:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20',
+settings:'M5 3v18M12 3v18M19 3v18M2 8h6M9 16h6M16 9h6',search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
+target:'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M12 1v6m0 10v6M1 12h6m10 0h6',
+back:'M9 4l-7 7 7 7M2 11h13q6 0 6 7v2',home:'M2 10l10-8 10 8M5 9v12h5v-7h4v7h5V9',
+up:'M6 15l6-6 6 6',left:'M15 6l-6 6 6 6',right:'M9 6l6 6-6 6',down:'M6 9l6 6 6-6',
+enter:'M20 5v10H4m5-5-5 5 5 5',del:'M9 5h13v14H9l-7-7ZM13 10l4 4m0-4-4 4',
+app:'M3 4h18v16H3ZM3 9h18',check:'M5 12l4 4L19 6',grid:'M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3Zm11 0h7v7h-7Z'
+};
+function icon(name){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[name]+'"/></svg>'}
+document.querySelectorAll('[data-i]').forEach(e=>e.outerHTML=icon(e.dataset.i));
+const frame=$('frame'), stage=$('stage'), launcher=$('launcher');
+let device={online:false,windows:[],apps:[]}, mode='fov', target=null, paused=false, run=0, stream=0;
+let frameId='', objectURL='', drag=null, lastWheel=0, feedbackTimer, flashTimer;
+let frameRequest, statusRequest, statusTimer, frameTimer;
+const waitingFrames=[];
+let quickBusy=false,lastReport=null;
+function updateSwipeButtons(){
+  const available=interactive() && device.windows?.some(w=>w.id===target && w.focused);
+  $('swipes').hidden=target==null||target==='fov'||paused;
+  $('swipeUp').disabled=$('swipeDown').disabled=quickBusy||!available;
+}
+async function quickSwipe(up){
+  if(quickBusy||!interactive()||!device.windows.some(w=>w.id===target&&w.focused))return;
+  quickBusy=true;updateSwipeButtons();
+  try{
+    await send({op:'swipe',x:.50,y:up ? .74 : .26,x2:.50,y2:up ? .26 : .74,ms:160,frame:frameId},false,0);
+  }finally{quickBusy=false;updateSwipeButtons()}
+}
+$('swipeUp').onclick=()=>quickSwipe(true);
+$('swipeDown').onclick=()=>quickSwipe(false);
+function reportTiming(a,visual){
+  const ms=n=>Number.isFinite(n)?Math.round(n)+' ms':'未测';
+  lastReport=a;
+  const tag={tap:'点按',swipe:'滑动',mouseClick:'鼠标',key:'按键',launch:'启动'}[a.op]||'指令';
+  const txt=tag+'往返 '+ms(a.reply-a.sent)+(visual?' · 回执到新预览 '+ms(visual.at-a.reply):'');
+  $('latency').hidden=false;$('latency').textContent=txt+'  ›';
+  $('latency').title='点按查看排队、校验、ADB 和预览耗时';
+  const rows=[['按下到松开（发送前）',a.hold],['指令往返',a.reply-a.sent],['服务端动作排队',a.queue],
+    ['检查设备与窗口',a.validation],['校验当前画面和焦点',a.gate],['ADB 发送到回执',a.adb],
+    ['其中请求的滑动时长',a.gesture || undefined]];
+  if(visual)rows.push(['回执到新预览',visual.at-a.reply],['服务端回执到新采集开始',visual.start-a.ack],
+    ['单帧采集',visual.cap],['浏览器解码',visual.decode],['解码到绘制回调',visual.paint]);
+  else if(!castStarted)rows.push(['回执到新预览',undefined]);
+  $('timingBody').replaceChildren();
+  for(const [name,t] of rows){
+    if(t===undefined&&name!=='回执到新预览')continue;
+    const row=document.createElement('div'),b=document.createElement('b');
+    b.textContent=ms(t);row.append(name,b);$('timingBody').append(row);
+  }
+}
+$('latency').onclick=()=>{if(lastReport)$('metrics').showModal()};
+$('closeMetrics').onclick=()=>$('metrics').close();
+let speeds=[], lastGood=0, lastList='', lastApps='', sending=new Set();
+const headers={'X-Pico-Token':token};
+async function request(url,options={}){
+  const r=await fetch(url,{cache:'no-store',...options,headers:{...headers,...options.headers}});
+  if(!r.ok){const data=await r.json().catch(()=>({}));throw Error(data.error||'请求失败 '+r.status)}
+  return r;
+}
+function message(s,warn=false){
+  clearTimeout(feedbackTimer);
+  $('hint').textContent=s;$('hint').classList.toggle('warn',warn);
+  feedbackTimer=setTimeout(hints,3500);
+}
+function hints(){
+  $('hint').classList.remove('warn');
+  $('hint').textContent=paused?'画面已隐藏，远程操作已停用':!device.online?'等待头显连接':target==='fov'?mouseHint():target===null?'等待画面':'点击、拖动或滚轮滑动 · Esc 暂停';
+}
+function live(text,state=''){$('live').textContent=text;$('live').className=state}
+function placeholder(title,detail='',wake=false){
+  $('placeholder').hidden=false;$('big').textContent=title;
+  $('detail').textContent=detail;$('wake').hidden=!wake;
+}
+function clearImage(){
+  waitingFrames.length=0;lastReport=null;$('latency').hidden=true;$('latency').textContent='';updateSwipeButtons();
+  clearMouse();
+  $('mouseClick').disabled=true;frame.hidden=true;frame.removeAttribute('src');frameId='';drag=null;
+  if(objectURL)URL.revokeObjectURL(objectURL);objectURL='';
+  $('dot').hidden=true;$('stats').textContent='';$('speed').textContent='';
+  lastGood=0;speeds=[];
+}
+/*CAST_MODULE*/
+const castButton=$('castButton'), video=$('castPreview');
+let castStarted=false, picking=false, videoTick=0, lastBeat=-Infinity, castAt=-Infinity;
+function sizeLayer(){
+  const w=video.videoWidth,h=video.videoHeight;
+  if(!w||!h)return;
+  const k=Math.min(stage.clientWidth/w,stage.clientHeight/h);
+  frame.style.width=w*k+'px';frame.style.height=h*k+'px';
+}
+function clearCast(){
+  cast?.stop();
+  castStarted=picking=false;videoTick=0;castAt=lastBeat=-Infinity;
+  video.hidden=true;frame.classList.remove('overCast');
+  castButton.textContent='接入投屏窗口';castButton.setAttribute('aria-pressed','false');
+}
+function backToUSB(reason){
+  const was=castStarted;
+  clearCast();
+  if(was&&target==='fov'&&!paused){
+    resetFeed();capture(stream);live('连接中');
+    placeholder('恢复 USB 视野');
+  }
+  if(reason)message(reason,true);
+}
+const cast=typeof makeCast==='function'?makeCast(video,{
+  onReady(){
+    if(target!=='fov'||paused||!picking){clearCast();return}
+    stream++;clearTimeout(frameTimer);frameRequest?.abort();clearImage();
+    picking=false;castStarted=true;video.hidden=false;
+    castButton.textContent='返回 USB';castButton.setAttribute('aria-pressed','true');
+    live('视频连接中','wait');
+    // A chosen window has no verified absolute mapping to an app layer.
+    // Start in observation mode. Relative pointing remains an explicit option.
+    mouseEnabled=false;showMouse();
+  },
+  onFrame(w,h,at){
+    if(!castStarted||target!=='fov'||paused)return;
+    castAt=performance.now();
+    if(frame.hidden){
+      $('placeholder').hidden=true;frame.classList.add('overCast');frame.hidden=false;
+      live('视频','on');sizeLayer();showMouse();
+    }
+    speeds.push(at);speeds=speeds.filter(t=>at-t<=4500);
+    if(speeds.length>1&&at-videoTick>240){
+      const rate=((speeds.length-1)*1000/Math.max(1,at-speeds[0])).toFixed(1);
+      $('speed').textContent='视频 '+rate+' 帧/秒';
+      $('stats').textContent=w+' × '+h+' · '+rate+' 帧/秒';
+      videoTick=at;
+    }
+    if(mouseEnabled&&castAt-lastBeat>600){
+      const v=stream;lastBeat=castAt;
+      post({op:'castFrame'}).catch(()=>{if(v===stream){mouseEnabled=false;showMouse();message('控制状态已变化，已关闭相对移动',true)}});
+    }
+  },
+  onStop:backToUSB
+}):null;
+video.onresize=()=>{if(castStarted)sizeLayer()};
+castButton.onclick=()=>{
+  if(castStarted||picking){backToUSB();return}
+  if(!cast||paused||target!=='fov')return;
+  picking=true;castButton.textContent='取消选择';cast.start();
+};
+window.addEventListener('pagehide',()=>{if(castStarted||picking)clearCast()});
+
+function fit(){
+  if(castStarted){sizeLayer();return}
+  if(!frame.naturalWidth)return;
+  const ratio=Math.min(stage.clientWidth/frame.naturalWidth,stage.clientHeight/frame.naturalHeight);
+  frame.style.width=frame.naturalWidth*ratio+'px';frame.style.height=frame.naturalHeight*ratio+'px';
+}
+new ResizeObserver(fit).observe(stage);
+function resetFeed(){
+  if(castStarted||picking)clearCast();
+  stream++;clearTimeout(frameTimer);frameRequest?.abort();clearImage();
+}
+async function capture(version){
+  if(version!==stream||paused||target===null||castStarted)return;
+  let wait=0,nextURL='';
+
+  if(drag){frameTimer=setTimeout(()=>capture(version),24);return}
+  const before=performance.now();const req=frameRequest=new AbortController();
+  const timeout=setTimeout(()=>req.abort(),12000);
+  try{
+    const r=await request('/api/frame?id='+encodeURIComponent(target)+'&after='+encodeURIComponent(frameId),{signal:req.signal});
+    const head=performance.now();const id=r.headers.get('X-Frame-Id');
+    const img=new Image();
+    nextURL=URL.createObjectURL(await r.blob());const body=performance.now();img.src=nextURL;await img.decode();const decoded=performance.now();
+    if(version!==stream||paused)return;
+    if(!drag){
+      const previous=objectURL;
+      frame.src=nextURL;objectURL=nextURL;nextURL='';
+      if(previous)URL.revokeObjectURL(previous);
+      frameId=id;frame.hidden=false;frame.onload=fit;updateSwipeButtons();$('mouseClick').disabled=!mouseActive();
+      const ratio=Math.min(stage.clientWidth/img.naturalWidth,stage.clientHeight/img.naturalHeight);
+      frame.style.width=img.naturalWidth*ratio+'px';frame.style.height=img.naturalHeight*ratio+'px';
+      $('placeholder').hidden=true;
+      const ms=Number(r.headers.get('X-Capture-Ms')),started=Number(r.headers.get('X-Frame-Start'));
+      requestAnimationFrame(()=>{
+        if(version!==stream||paused||frameId!==id||frame.hidden||!frame.complete||document.hidden)return;
+        const at=performance.now();
+        speeds.push(at);speeds=speeds.filter(t=>at-t<4500);
+        if(speeds.length>1)$('speed').textContent='预览 '+((speeds.length-1)*1000/Math.max(1,at-speeds[0])).toFixed(1)+' 帧/秒';
+        $('stats').textContent=(innerWidth<=980&&$('speed').textContent?$('speed').textContent+' · ':'')+img.naturalWidth+' × '+img.naturalHeight+'  ·  采集 '+Math.round(ms)+' ms';
+        for(let i=waitingFrames.length-1;i>=0;i--){
+          const a=waitingFrames[i];
+          if(a.version!==version||at-a.reply>5000){waitingFrames.splice(i,1);continue}
+          if(started<a.ack)continue;
+          waitingFrames.splice(i,1);
+          if(lastReport===a)reportTiming(a,{at,start:started,cap:ms,decode:decoded-body,paint:at-decoded});
+        }
+      });
+      lastGood=performance.now();live('LIVE','on');profile?.measure(before,head,body,decoded,r,id);
+    }
+  }catch(e){
+    if(version!==stream||paused)return;
+    profile?.error();wait=280;live('重试中','wait');
+    if(!lastGood||performance.now()-lastGood>2000){
+      clearImage();
+      placeholder('画面暂不可用',e.name==='AbortError'?'采集超时，正在重试':e.message,true);
+    }
+  }finally{
+    clearTimeout(timeout);
+    if(nextURL)URL.revokeObjectURL(nextURL);
+    if(version===stream&&!paused)frameTimer=setTimeout(()=>capture(version),wait);
+  }
+}
+function listButton(item,active,suffix,action){
+  const b=document.createElement('button');b.className='app'+(active?' active':'');
+  b.innerHTML=icon(active?'check':'app')+'<span class="ellipsis"></span><small></small>';
+  b.querySelector('span').textContent=item.name||item.pkg;
+  b.querySelector('small').textContent=suffix;b.title=item.pkg||item.name;b.onclick=action;
+  return b;
+}
+function apps(){
+  const filter=$('search').value.trim().toLowerCase();
+  const list=device.apps.filter(a=>(a.name+' '+a.pkg).toLowerCase().includes(filter));
+  $('items').replaceChildren(...list.map(a=>listButton(a,false,'启动',()=>{launcher.close();launch(a)})));
+  if(!list.length)$('items').innerHTML='<div class="empty">未找到应用</div>';
+}
+function shortcut(id,regex){
+  const candidates=device.apps.filter(a=>regex.test(a.name+' '+a.pkg));
+  const app=candidates.find(a=>/pico|bytedance/i.test(a.pkg))||candidates[0];
+  $(id).disabled=paused||!device.online||!app;
+  $(id).title=app?app.name:'未检测到对应应用';$(id).onclick=()=>app&&launch(app);
+}
+function select(which){
+  if(which!=='fov'&&(castStarted||picking))backToUSB();
+  if(which==='fov'&&mode!=='fov')mouseEnabled=true;
+  mode=which;render();
+  if(matchMedia('(max-width:750px)').matches)window.scrollTo(0,0);
+}
+function render(){
+  const online=device.online&&!paused, list=online?device.windows:[];
+  const focus=list.find(w=>w.focused)||list[0];
+  if(typeof mode==='number'&&!list.some(w=>w.id===mode))mode='auto';
+  const current=mode==='fov'?null:list.find(w=>w.id===mode)||focus;
+  const next=online&&device.awake!==false?current?.id??'fov':null;
+  if(next==='fov'&&target!==next)mouseEnabled=true;
+  $('model').textContent=paused?'已暂停':device.model||'等待设备';
+  $('battery').hidden=!online||!Number.isFinite(device.battery)||device.battery<0;
+  $('charge').textContent=device.battery+'%';
+  $('screenTitle').textContent=paused?'已暂停':current?.name||current?.pkg||(online?'仅观看':'未连接');
+  for(const k of ['fov','window']){
+    const active=k==='window'?!!current:!current;
+    $(k).disabled=!online||(k==='window'&&!list.length);
+    $(k).classList.toggle('selected',active);$(k).setAttribute('aria-pressed',String(active));
+  }
+  $('auto').disabled=!list.length;
+  $('auto').setAttribute('aria-pressed',String(mode==='auto'));
+  const key=JSON.stringify([list,current?.id,paused]);
+  if(lastList!==key){
+    lastList=key;
+    $('windows').replaceChildren(...list.map(w=>listButton(w,w===current,w.focused?'焦点':w.w+'×'+w.h,()=>select(w.id))));
+    if(!list.length)$('windows').innerHTML='<div class="empty">'+(paused?'已暂停':online?'当前没有可点击的窗口':'等待头显连接')+'</div>';
+  }
+  document.querySelectorAll('[data-key],#send button,#text').forEach(b=>b.disabled=!online);
+  $('open').disabled=!online||!device.apps.length;
+  companionStatus(online);updateSwipeButtons();
+  shortcut('browser',/浏览器|browser|chrome/i);shortcut('settings',/^(系统|PICO\s*)?设置\s|\.settings$|\.vrsettings$|^settings\s/i);
+  const stamp=JSON.stringify(device.apps);
+  if(lastApps!==stamp){lastApps=stamp;if(launcher.open)apps()}
+  if(target!==next){
+    resetFeed();target=next;hints();
+    frame.classList.toggle('interactive',!!current);
+    if(next!==null){live('连接中');placeholder('正在获取画面');capture(stream)}
+  }
+  showMouse();updateSwipeButtons();
+  if(paused){live('已暂停');placeholder('控制已暂停','点击右上角「恢复」重新接收画面');hints()}
+  else if(!online){live('未连接');placeholder('等待头显连接',device.message||'请连接 PICO 并确认 USB 调试授权');hints()}
+  else if(device.awake===false){live('休眠','wait');placeholder('头显正在休眠','戴上头显或尝试唤醒设备',true)}
+}
+async function poll(version=run){
+  if(paused||version!==run)return;
+  clearTimeout(statusTimer);statusRequest?.abort();
+  const req=statusRequest=new AbortController();
+  const timeout=setTimeout(()=>req.abort(),6000);
+  try{
+    const d=await (await request('/api/status',{signal:req.signal})).json();
+    if(version!==run||req!==statusRequest)return;
+    if(d.paused&&!paused){halt();return}
+    device={...d,windows:d.windows||[],apps:d.apps||[]};
+    render();
+  }catch(e){
+    if(version!==run||req!==statusRequest)return;
+    device={online:false,windows:[],apps:[],message:e.name==='AbortError'?'状态请求超时':e.message};render();
+  }finally{
+    clearTimeout(timeout);
+    if(version===run&&req===statusRequest&&!paused)statusTimer=setTimeout(()=>poll(version),1400);
+  }
+}
+async function post(data,signal){
+  const r=await request('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal});
+  return r.json();
+}
+async function send(data,follow=false,hold=undefined){
+  if(paused||!device.online)return false;
+  const version=run, ctrl=new AbortController();sending.add(ctrl);
+  try{
+    const sent=performance.now(),seq=stream;
+    const r=await post(data,ctrl.signal);
+    if(version!==run)return false;
+    if(r.ackMs && seq===stream){
+      const sample={op:data.op,hold,version:seq,ack:r.ackMs,sent,reply:performance.now(),queue:r.queueMs,
+        validation:r.validationMs,gate:r.gateMs,adb:r.adbMs,gesture:r.gestureMs};
+      if(!castStarted){waitingFrames.push(sample);if(waitingFrames.length>16)waitingFrames.shift()}
+      reportTiming(sample,null);
+    }
+    if(follow){if(mode!=='fov')mode='auto';poll()}
+    if(r.message&&data.op!=='mouseWheel')message(r.message);
+    return true;
+  }catch(e){if(version===run)message(e.message,true);return false}
+  finally{sending.delete(ctrl)}
+}
+let companionBusy=false;
+function companionStatus(online){
+  const installed=!!device.nativeInstalled, connected=!!(online&&installed&&device.viewConnected), enabled=!!device.captions;
+  $('notInstalled').hidden=installed;
+  $('orbTip').hidden=!device.orbInstalled;
+  const sky=device.skydive||{};
+  const label={on:'聆听中',idle:'待命 · 未聆听',muted:'已静音',off:'已关闭',pending:'等待确认',working:'任务中',unknown:'状态未知'}[sky.state]||'未连接';
+  $('skyLive').textContent=label;
+  $('skyTitle').textContent=sky.task||''; $('skyTitle').hidden=!sky.task;
+  $('skyStart').textContent=sky.pendingSource==='mac'?'确认启动':'启动语音';
+  $('skyStart').disabled=companionBusy||!online||!device.awake||!['off','idle'].includes(sky.actual)||!sky.trusted;
+  $('skyStop').disabled=companionBusy||!online||sky.actual==='off'&&sky.state!=='pending';
+  $('voiceArm').disabled=companionBusy||!online||!device.orbInstalled||!device.awake;
+  $('voiceArm').textContent=sky.wanted?'关闭本地口令':'开启本地口令';
+  $('voiceHelp').textContent=(sky.audioError?'口令识别未就绪':sky.listening?'本地口令已开启':sky.wanted?'等待头显麦克风或语音组件':'本地口令已关闭')+'。'+(sky.hint||'')+(!sky.trusted?' 自动开麦需要在 Mac 授权 Orbit Voice Bridge。':'');
+  $('follow').textContent=device.orbInstalled?'悬浮球 · '+({on:'聆听中',idle:'待命',muted:'已静音',off:'已关闭',pending:'待确认',working:'任务中'}[sky.state]||'未知'):'原生字幕';
+  $('orbOptions').hidden=!device.orbInstalled;
+  for(const el of $('orbOptions').querySelectorAll('button'))el.disabled=companionBusy||!online||!installed;
+
+  $('note').placeholder=installed?'通过原生字幕显示回复':'请先安装 Orbit 随行';
+  $('follow').classList.toggle('linked',connected);
+  $('follow').classList.toggle('captured',enabled&&!paused);
+  $('follow').title=(connected?'原生字幕已连接':'原生字幕未连接')+' · '+(device.captionStatus||'回复同步未开启');
+  $('follow').disabled=paused;
+  $('viewState').classList.toggle('linked',connected);
+  $('viewState').textContent=connected?(device.orbMode==='overlay'?'系统悬浮 · 已连接':device.orbMode==='shared'?'独立窗口 · 已连接':'字幕已连接'):installed?'字幕未连接':'尚未安装';
+  $('startCompanion').textContent=device.orbInstalled?'打开悬浮球':'打开原生字幕';
+  $('startCompanion').disabled=companionBusy||!online||!installed;
+  $('captionStatus').textContent=device.captionStatus||(enabled?'已开启':'未开启');
+  $('captions').textContent=enabled?'停止回复同步':'开启回复同步';
+  $('captions').disabled=companionBusy||!installed||paused||(!online&&!enabled);
+  $('captions').setAttribute('aria-pressed',String(enabled));
+  $('note').disabled=$('noteForm').querySelector('button').disabled=!online||!installed;
+}
+$('follow').onclick=()=>{
+  $('companionMsg').textContent='';
+  companionStatus(!paused&&device.online);$('companion').showModal();
+};
+$('closeCompanion').onclick=()=>$('companion').close();
+async function configure(data){
+  if(companionBusy||paused||!device.nativeInstalled)return;
+  companionBusy=true;companionStatus(device.online);
+  $('companionMsg').textContent='';
+  const version=run,ctrl=new AbortController();sending.add(ctrl);
+  try{
+    const result=await post(data,ctrl.signal);
+    if(version!==run)return;
+    if(data.op==='captions')device.captions=data.enabled;
+    $('companionMsg').textContent=result.message||'';
+    await poll(version);
+  }catch(e){if(version===run)$('companionMsg').textContent=e.message}
+  finally{sending.delete(ctrl);companionBusy=false;companionStatus(device.online&&!paused)}
+}
+$('startCompanion').onclick=()=>configure({op:'companion'});
+$('skyStart').onclick=()=>configure({op:'power',choice:device.skydive?.pendingSource==='mac'?'confirm':'start'});
+$('skyStop').onclick=()=>configure({op:'power',choice:'stop'});
+$('voiceArm').onclick=()=>configure({op:'commands',enabled:!device.skydive?.wanted});
+$('orbLeft').onclick=()=>configure({op:'companion',side:'left'});
+$('orbRight').onclick=()=>configure({op:'companion',side:'right'});
+$('orbWindow').onclick=()=>configure({op:'companion',mode:'window'});
+$('orbOff').onclick=()=>configure({op:'companion',mode:'stop'});
+$('captions').onclick=()=>configure({op:'captions',enabled:!device.captions});
+$('noteForm').onsubmit=async e=>{
+  e.preventDefault();
+  const text=$('note').value;
+  if(device.nativeInstalled&&text.trim()&&await send({op:'note',text})&&$('note').value===text)$('note').value='';
+};
+function launch(app){send({op:'launch',pkg:app.pkg},true)}
+$('open').onclick=()=>{$('search').value='';apps();launcher.showModal();$('search').focus()};
+$('close').onclick=()=>launcher.close();$('search').oninput=apps;
+$('auto').onclick=$('window').onclick=()=>select('auto');
+$('fov').onclick=()=>select('fov');
+document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>send({op:'key',key:b.dataset.key},['HOME','BACK','APP_SWITCH','WAKEUP'].includes(b.dataset.key)));
+$('send').onsubmit=async e=>{
+  e.preventDefault();const text=$('text').value;
+  if(text&&await send({op:'text',text})&&$('text').value===text)$('text').value='';
+};
+function point(e){
+  const r=frame.getBoundingClientRect(), clamp=x=>Math.min(1,Math.max(0,x));
+  return {x:clamp((e.clientX-r.left)/r.width),y:clamp((e.clientY-r.top)/r.height)};
+}
+function interactive(){return !paused&&target!==null&&target!=='fov'&&frameId&&!frame.hidden}
+function flash(e){
+  const r=stage.getBoundingClientRect();
+  $('dot').style.left=e.clientX-r.left+'px';$('dot').style.top=e.clientY-r.top+'px';
+  clearTimeout(flashTimer);$('dot').hidden=false;flashTimer=setTimeout(()=>$('dot').hidden=true,350);
+}
+// The full field of view is a relative trackpad. Only window captures allow taps.
+let mouseEnabled=true,frozen=false,previous=null,press=null,dx=0,dy=0,tick=0;
+let movement=null,lastMovement=-Infinity,mouseState='',wheelBusy=false;
+function mouseActive(){
+  return target==='fov'&&mouseEnabled&&device.mouseReady!==false&&device.online&&!paused&&!frame.hidden&&(!castStarted||(performance.now()-castAt<1100&&!document.hidden));
+}
+function mouseHint(){
+  if(device.mouseReady===false)return '等待系统鼠标';
+  if(!mouseEnabled)return castStarted?'投屏视频 · 仅观看。点「系统鼠标」启用相对移动。':'系统鼠标已关闭 · 仅观看';
+  if(frozen)return '指针已固定 · 按空格或「按当前指针点击」 · 再点画面恢复移动';
+  return '相对移动 · 单击画面固定指针，按空格确认点击 · Esc 暂停';
+}
+function showMouse(){
+  const fov=target==='fov',ready=device.mouseReady!==false;
+  castButton.hidden=!fov||!device.castAvailable||!cast||paused||!!profile;
+  $('mouseTools').hidden=!fov;$('screenTitle').hidden=fov;
+  $('mouse').disabled=!fov||!ready;$('mouse').textContent=ready?'系统鼠标':'等待系统鼠标';
+  $('mouse').setAttribute('aria-pressed',String(fov&&ready&&mouseEnabled));
+  $('mouse').title=mouseEnabled?'关闭相对移动':'启用相对移动';
+  $('mouseClick').disabled=!mouseActive();
+  frame.classList.toggle('track',fov&&ready&&mouseEnabled&&!frozen);
+  frame.classList.toggle('frozen',fov&&frozen);
+  if(!fov||!ready||!mouseEnabled)clearMouse();
+  const state=[target,ready,mouseEnabled,frozen].join('/');
+  if(state!==mouseState){mouseState=state;hints()}
+}
+function resetMouse(){
+  previous=null;press=null;dx=dy=0;clearTimeout(tick);tick=0;
+}
+function clearMouse(){
+  resetMouse();frozen=false;movement?.abort();movement=null;
+}
+function scheduleMouse(){
+  if(tick||movement||!(dx||dy)||!mouseActive()||frozen)return;
+  tick=setTimeout(flushMouse,Math.max(0,Math.ceil(40-performance.now()+lastMovement)));
+}
+async function flushMouse(){
+  tick=0;
+  if(!mouseActive()||frozen||movement)return;
+  const limit=n=>Math.max(-250,Math.min(250,Math.round(n*1.7)));
+  const data={op:'mouse',dx:limit(dx),dy:limit(dy)};dx=dy=0;
+  if(!data.dx&&!data.dy)return;
+  const req=movement=new AbortController();lastMovement=performance.now();
+  const timeout=setTimeout(()=>req.abort(),1500);
+  try{await post(data,req.signal)}
+  catch(e){if(!req.signal.aborted&&mouseActive())message(e.message,true)}
+  finally{clearTimeout(timeout);if(movement===req){movement=null;scheduleMouse()}}
+}
+function inside(e){
+  const rect=frame.getBoundingClientRect();
+  return e.clientX>=rect.left&&e.clientX<rect.right&&e.clientY>=rect.top&&e.clientY<rect.bottom;
+}
+frame.onpointerenter=frame.onpointerleave=resetMouse;
+window.addEventListener('blur',resetMouse);
+frame.onpointermove=e=>{
+  if(!mouseActive()||!e.isPrimary||!inside(e)){resetMouse();return}
+  const x=e.clientX,y=e.clientY;
+  if(press&&Math.hypot(x-press.x,y-press.y)>5)press.moved=true;
+  if(frozen)return;
+  if(previous){dx+=x-previous.x;dy+=y-previous.y;scheduleMouse()}
+  previous={x,y};
+};
+$('mouse').onclick=()=>{mouseEnabled=!mouseEnabled;clearMouse();showMouse()};
+function clickMouse(){if(mouseActive())send({op:'mouseClick'})}
+$('mouseClick').onclick=clickMouse;
+document.addEventListener('keydown',e=>{
+  if(e.code!=='Space'||!mouseActive()||e.isComposing||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||
+    e.target.closest('input,textarea,select,dialog,[contenteditable=true]')||document.querySelector('dialog[open]'))return;
+  e.preventDefault();if(!e.repeat)clickMouse();
+});
+frame.onpointerdown=e=>{
+  if(mouseActive()&&e.button===0&&e.isPrimary){
+    press={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};
+    previous={x:e.clientX,y:e.clientY};
+    return;
+  }
+  if(!interactive()||e.button!==0||drag)return;
+  e.preventDefault();frame.setPointerCapture(e.pointerId);
+  drag={...point(e),id:e.pointerId,px:e.clientX,py:e.clientY,time:performance.now(),frame:frameId};
+};
+frame.onlostpointercapture=()=>{drag=null};
+frame.onpointercancel=()=>{drag=null;resetMouse()};
+frame.onpointerup=e=>{
+  if(target==='fov'){
+    if(mouseActive()&&press&&e.pointerId===press.id&&!press.moved&&inside(e)&&Math.hypot(e.clientX-press.x,e.clientY-press.y)<6){
+      frozen=!frozen;resetMouse();showMouse();
+    }
+    press=null;return;
+  }
+  if(!interactive()||!drag||drag.id!==e.pointerId)return;
+  const a=drag,b=point(e);drag=null;flash(e);
+  const start={x:a.x,y:a.y,frame:a.frame},held=performance.now()-a.time;
+  if(Math.hypot(a.px-e.clientX,a.py-e.clientY)<5)send({op:'tap',...start},false,held);
+  else send({op:'swipe',...start,x2:b.x,y2:b.y,ms:Math.round(Math.min(1200,Math.max(100,held)))},false,held);
+};
+frame.addEventListener('wheel',e=>{
+  if(mouseActive()&&e.deltaY&&inside(e)){
+    e.preventDefault();
+    const now=performance.now();
+    if(wheelBusy||now-lastWheel<90)return;
+    lastWheel=now;wheelBusy=true;
+    send({op:'mouseWheel',dy:-Math.sign(e.deltaY)}).finally(()=>wheelBusy=false);
+    return;
+  }
+  if(!interactive()||!e.deltaY||drag)return;
+  e.preventDefault();const now=performance.now();
+  if(now-lastWheel<310)return;lastWheel=now;
+  const {x,y}=point(e),center=Math.max(.22,Math.min(.78,y)),d=.16*Math.sign(e.deltaY);
+  send({op:'swipe',x,y:center+d,x2:x,y2:center-d,ms:245,frame:frameId});
+},{passive:false});
+// The side pane can be scrolled by dragging in compact layouts.
+const pane=document.querySelector('aside');
+let pan=null,blockClick=false;
+pane.addEventListener('pointerdown',e=>{
+  if(e.pointerType!=='mouse'||e.button!==0||!matchMedia('(max-width:750px)').matches||e.target.closest('input'))return;
+  blockClick=false;
+  const list=e.target.closest('#windows');
+  const area=list&&list.scrollHeight>list.clientHeight?list:document.scrollingElement;
+  pan={id:e.pointerId,area,y:e.clientY,from:area.scrollTop};
+});
+pane.addEventListener('pointermove',e=>{
+  if(!pan||pan.id!==e.pointerId||!(e.buttons&1))return;
+  if(!blockClick&&Math.abs(e.clientY-pan.y)<7)return;
+  blockClick=true;pane.setPointerCapture(e.pointerId);
+  pan.area.scrollTop=pan.from+pan.y-e.clientY;
+});
+window.addEventListener('pointerup',()=>{pan=null;setTimeout(()=>blockClick=false,0)});
+pane.addEventListener('click',e=>{if(blockClick){e.stopPropagation();e.preventDefault()}},true);
+let control=Promise.resolve();
+function halt(){
+  if(paused)return;
+  paused=true;run++;statusRequest?.abort();clearTimeout(statusTimer);
+  for(const ctrl of sending)ctrl.abort();
+  if(launcher.open)launcher.close();
+  if($('metrics').open)$('metrics').close();
+  if($('companion').open)$('companion').close();
+  resetFeed();target=null;clearTimeout(feedbackTimer);render();
+  $('pause').innerHTML=icon('play')+'恢复';$('pause').classList.add('primary');
+  control=post({op:'pause'}).catch(()=>{message('已停止本页控制，后端暂停未确认',true)});
+}
+async function resume(){
+  if(!paused||$('pause').disabled)return;
+  $('pause').disabled=true;
+  try{
+    await control;await post({op:'resume'});
+    paused=false;run++;$('pause').innerHTML=icon('pause')+'暂停<kbd>Esc</kbd>';
+    $('pause').classList.remove('primary');placeholder('正在重新连接');live('连接中');poll();
+  }catch(e){message('恢复失败 · '+e.message,true)}finally{$('pause').disabled=false}
+}
+$('pause').onclick=()=>paused?resume():halt();
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();halt()}},true);
+// Real browser measurements. Count only distinct decoded frames still selected at a visible rAF.
+const profile=(()=>{
+ const arg=new URLSearchParams(location.search).get('profile');
+ if(!arg||!/^(?:fov|[0-9]+)(?:,(?:fov|[0-9]+))?$/.test(arg))return null;
+ const panel=document.createElement('div');panel.id='bench';
+ panel.style='font:12px/1.32 system-ui;overflow-wrap:anywhere;position:fixed;bottom:4px;right:4px;z-index:32;width:340px;max-height:34vh;overflow:auto;padding:8px;background:#fff;color:#173562;border:1px solid #d3dde6';
+ document.body.appendChild(panel);
+ const out=document.createElement('div'),note=document.createElement('div');
+ note.textContent='正在测量预览，保持页面可见';panel.append(note,out);
+ let go=0,seen=0,items=[],results=[],errors=0,painted=new Set(),epoch=0;
+ const stats=(a)=>{if(!a.length)return [];a.sort((x,y)=>x-y);return [a.reduce((x,y)=>x+y,0)/a.length,a[Math.floor(a.length*.5)],a[Math.min(a.length-1,Math.floor(a.length*.95))]].map(v=>Math.round(v*10)/10)};
+ function measure(req,head,body,decoded,r,id){
+  if(String(target)!==String(arg.split(',')[epoch]))return;
+  if(!go){if(++seen<3)return;go=performance.now(); setTimeout(finish,10000);return}
+  const it={req,body,head,decoded,id,ms:Number(r.headers.get('X-Capture-Ms')),bytes:Number(r.headers.get('Content-Length')),lag:Number(r.headers.get('X-Ready-Ms'))};
+  if(body>=go && body<go+10000)items.push(it);
+  const ix=epoch;
+  requestAnimationFrame(()=>{
+    if(ix===epoch&&!document.hidden&&frameId===id&&!frame.hidden&&frame.complete&&performance.now()<go+10000&&!painted.has(id)){
+      it.present=performance.now();painted.add(id)
+    }
+  });
+ }
+ function finish(){
+   const shown=items.filter(x=>x.present), periods=shown.slice(1).map((x,i)=>x.present-shown[i].present);
+   results.push({target:String(target),size:[frame.naturalWidth,frame.naturalHeight],net:items.length,display:shown.length,errors,visible:!document.hidden,interval:stats(periods),cap:stats(items.map(x=>x.ms)),total:stats(items.map(x=>x.body-x.req)),body:stats(items.map(x=>x.body-x.head)),decode:stats(items.map(x=>x.decoded-x.body)),ready:stats(shown.map(x=>x.present-x.decoded)),bytes:stats(items.map(x=>x.bytes))});
+   out.textContent=JSON.stringify(results);
+   go=seen=errors=0;items=[];painted.clear();epoch++;
+   const next=arg.split(',')[epoch];
+   if(next){select(next==='fov'?'fov':Number(next));}
+   else{
+    note.textContent='本轮完成，点此返回预览';note.onclick=()=>location.assign('/');
+   }
+ }
+ mode=arg.split(',')[0]==='fov'?'fov':Number(arg.split(',')[0]);
+ return {measure,error:()=>{if(go)errors++}};
+})();
+
+poll();
+</script>
+</body>
+</html>

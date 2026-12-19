@@ -1,0 +1,13 @@
+# 依赖与权利范围
+
+[MIT](LICENSE) 只覆盖仓库中的自有源码和文档。项目不捆绑第三方程序、SDK、商标素材或应用截图。
+
+| 组件 | 如何使用 | 适用范围 |
+| --- | --- | --- |
+| Mac 与网页 | Python 标准库、本机浏览器、Xcode 和系统框架。Node.js 仅用于测试 | 使用各自系统与工具条款，无需安装 PyPI 或 npm 包 |
+| Android 构建 | JDK 21、Gradle 8.13、AGP 8.13.2、Kotlin 与 Compose 插件 2.1.20、SDK 35 | 开发者自行安装，未附 Gradle Wrapper、JDK 或 Android 工具 |
+| AndroidX 与 Kotlin | 具体版本见 [Gradle 配置](OrbitSpatial/app/build.gradle.kts)，实际版本由依赖解析决定 | 直接使用的 AndroidX 库及 Kotlin 标准库声明 [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)，再分发成品还需处理传递依赖和相应声明 |
+| PICO Spatial SDK | 通过 BOM 6.3.4 从厂商仓库解析。空间应用使用 Core、UI、Sense、Tracking。深度示例另需 SpatialML | 权利属于 PICO 及相应权利人。按 [SDK 条款](https://developer.picoxr.com/document/distribute/sdk-license-terms/) 和实际组件随附的许可及保密协议使用。未取得适用授权时请仅运行基础投屏 |
+| Skydive 与 PICO 软件 | 通过本机系统接口交互。各自独立安装并授权 | 名称用于说明兼容性，项目不提供第三方应用、账户、授权、提取图标或服务额度 |
+
+可运行 `gradle -p OrbitSpatial :app:dependencies --configuration debugRuntimeClasspath` 查看本机构建使用的依赖树。打包发布应用前应核对最终组件、许可证与通知。源码许可不替代这些义务。
