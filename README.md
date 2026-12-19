@@ -20,6 +20,14 @@ python3 -B server.py --open
 - **头显视野**　显示合成画面。使用系统鼠标相对移动，按空格确认点击。画面中的像素没有直接对应的空间坐标。
 - **暂停和退出**　Esc 暂停控制，终端按 Control+C 退出服务。两者都不会替你退出 Skydive。
 
+## 架构图
+
+[![PicoDesk 架构。左侧为 USB 投屏与控制，右侧为可选的 Skydive 回复同步与本地口令。](docs/architecture.svg)](docs/architecture.svg)
+
+蓝色箭头表示基础投屏和操作，绿色箭头表示可选的随行功能。箭头指向数据接收方。Mac 控制台使用 8787，头显随行应用通过 `adb reverse` 访问 Mac 的 8788。两个端口都只监听回环地址。
+
+开启本地口令后，头显麦克风会持续经 USB 把音频送到 Mac 做本地识别，关闭口令可停止采音。正常对话仍使用 Skydive 选择的音频输入。图中展示默认 USB 路径，未画出浏览器可选的投屏窗口共享和独立深度实验。
+
 ## 在头显里看回复
 
 先结束上一条本地命令。准备 Xcode、JDK 21、Gradle 8.13、Android SDK 35 和 Build Tools 35.0.0。设置 `JAVA_HOME`、`ANDROID_HOME` 并将 Gradle 和 ADB 加入 PATH。空间应用通过 Maven 解析 PICO Spatial SDK 6.3.4，需要具备相应 SDK 使用权限。详见[依赖说明](THIRD_PARTY.md)。
