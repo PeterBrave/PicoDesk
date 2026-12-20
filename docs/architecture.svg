@@ -1,100 +1,62 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="762" viewBox="0 0 1160 762" role="img" aria-labelledby="title desc">
-  <title id="title">PicoDesk 架构图</title>
-  <desc id="desc">左侧是基础投屏。可选的 H.264 视频经 8788 发送到 Mac，由浏览器通过 8787 读取。PICO 的窗口或头显视野经 USB 和 ADB 传入 Mac 本地服务，再由浏览器显示，点击和键盘操作沿反向路径送回头显。右侧是可选随行功能。Mac 采集 Skydive 的回复和状态，通过 ADB 反向映射的本机端口传给头显应用。开启口令后，麦克风音频送到 Mac 本地识别。</desc>
-  <style>
-    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; fill: #122338 }
-    .host { font-size: 23px; font-weight: 700 }
-    .name { font-size: 26px; font-weight: 680 }
-    .body { font-size: 20px; fill: #42556d }
-    .cap { font-size: 17px; font-weight: 650 }
-    .flow { font-size: 19px; font-weight: 520 }
-    .blue { fill: #1655be }
-    .teal { fill: #066e62 }
-    .muted { fill: #526983 }
-    .paper { fill: #fff; stroke: #ced9e8; stroke-width: 1.6 }
-    .wire { fill: none; stroke-width: 3; stroke-linecap: round }
-    .white { fill: #fff }
-    .light { fill: #c5d4e6; font-size: 19px }
-    .port { font-family: "SFMono-Regular", Consolas, monospace; font-size: 21px; font-weight: 700 }
-  </style>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="382" viewBox="0 0 1120 382" role="img" aria-labelledby="title desc">
+  <title id="title">PicoDesk · 一根 USB 线，两条数据流</title>
+  <desc id="desc">PICO 将预览画面和可选口令音频传回 Mac。Mac 浏览器通过本地服务向 PICO 发送输入，Orbit 随行接收字幕和状态。控制台监听本机 8787，视频与随行使用 8788。</desc>
   <defs>
-    <marker id="a" markerWidth="10" markerHeight="10" refX="7" refY="4" orient="auto"><path d="M1 1 7 4 1 7Z" fill="#346cce"/></marker>
-    <marker id="b" markerWidth="10" markerHeight="10" refX="7" refY="4" orient="auto"><path d="M1 1 7 4 1 7Z" fill="#108576"/></marker>
-    <marker id="c" markerWidth="10" markerHeight="10" refX="7" refY="4" orient="auto"><path d="M1 1 7 4 1 7Z" fill="#657892"/></marker>
+    <linearGradient id="bg" x2=".9" y2="1"><stop stop-color="#edf5ff"/><stop offset=".5" stop-color="#f5f8ff"/><stop offset="1" stop-color="#e2f6f3"/></linearGradient>
+    <linearGradient id="metal" x2=".1" y2="1"><stop stop-color="#fff"/><stop offset=".6" stop-color="#dce9f5"/><stop offset="1" stop-color="#94abc5"/></linearGradient>
+    <linearGradient id="glass" x1=".25" x2=".7" y2=".9"><stop stop-color="#44628a"/><stop offset=".49" stop-color="#182d4d"/><stop offset="1" stop-color="#0e1b31"/></linearGradient>
+    <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#334a86"/><stop offset=".61" stop-color="#edaba4"/><stop offset="1" stop-color="#ffdfa5"/></linearGradient>
+    <linearGradient id="shine" x2="1" y2=".2"><stop stop-color="#94d8fc" stop-opacity=".6"/><stop offset="1" stop-color="#a9beff" stop-opacity="0"/></linearGradient>
+    <style>
+      text{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;text-anchor:middle;fill:#142c4f}
+      .head{font-size:26px;font-weight:700}.body{font-size:20px;fill:#4a627c}.label{font-size:21px;font-weight:600}
+      .port{font:600 16px ui-monospace,SFMono-Regular,monospace;fill:#59718c;letter-spacing:1px}
+    </style>
   </defs>
-  <rect width="1160" height="762" rx="24" fill="#f3f6fb"/>
-  <g stroke="#233d5a" stroke-width="2.6" fill="none" stroke-linejoin="round" stroke-linecap="round">
-    <rect x="44" y="26" width="30" height="20" rx="3"/>
-    <path d="M59 47v5M51 53h16"/>
+  <rect width="1120" height="382" rx="28" fill="url(#bg)"/>
+  <!-- The Mac browser, with the same illustrated test page as the walkthrough. -->
+  <g transform="translate(65 54)">
+    <ellipse cx="125" cy="148" rx="118" ry="7" fill="#c0cde0" opacity=".58"/>
+    <rect x="18" y="0" width="214" height="141" rx="12" fill="url(#glass)"/>
+    <rect x="25" y="7" width="200" height="127" rx="6" fill="#f8fbff"/>
+    <path d="M103 6H147Q147 13 141 13H109Q103 13 103 6" fill="#263c59"/>
+    <g fill="#aabfd9"><circle cx="38" cy="19" r="2.5"/><circle cx="47" cy="19" r="2.5"/><circle cx="56" cy="19" r="2.5"/></g>
+    <rect x="33" y="30" width="138" height="92" rx="5" fill="url(#sun)"/>
+    <circle cx="132" cy="78" r="12" fill="#ffefd1"/>
+    <path d="M33 88 57 74 86 91 117 80 137 91 171 74V121H33Z" fill="#766793"/>
+    <path d="M33 85 78 102 103 94 130 105 171 83V121H33Z" fill="#354675"/>
+    <path d="M33 98 69 107 103 118 141 108 171 96V117Q171 122 166 122H38Q33 122 33 117Z" fill="#1d304f"/>
+    <rect x="43" y="51" width="51" height="6" rx="3" fill="#fff"/><rect x="43" y="62" width="31" height="3" rx="1.5" fill="#fff"/>
+    <path d="M78 70 80 90 85 85 91 96 96 93 90 83 98 81Z" fill="#1a2c49" stroke="#fff" stroke-width="2"/>
+    <g fill="#daE5f3"><rect x="178" y="31" width="39" height="13" rx="4" fill="#6392e6"/><rect x="178" y="50" width="39" height="10" rx="4"/><rect x="178" y="66" width="39" height="10" rx="4"/><circle cx="198" cy="103" r="13"/></g>
+    <path d="M0 137H250Q250 149 233 149H17Q0 149 0 137" fill="url(#metal)" stroke="#9aafc5"/><path d="M102 137H148Q148 143 142 143H108Q102 143 102 137" fill="#899db7"/>
   </g>
-  <text class="host" x="90" y="48">Mac</text>
-  <text class="body" x="1118" y="48" text-anchor="end">PicoDesk  /  本地架构</text>
-
-  <rect class="paper" x="40" y="76" width="464" height="113" rx="17"/>
-  <text class="name" x="66" y="123">浏览器控制台</text>
-  <text class="body" x="66" y="161">窗口点按、头显视野、遥控按键</text>
-  <rect x="377" y="95" width="105" height="34" rx="17" fill="#e6efff"/>
-  <text class="cap blue" x="429" y="118" text-anchor="middle">基础投屏</text>
-
-  <rect class="paper" x="656" y="76" width="464" height="113" rx="17"/>
-  <text class="name" x="682" y="123">Skydive</text>
-  <text class="body" x="682" y="161">在 Mac 上看预览、操作控制台</text>
-  <rect x="1000" y="95" width="96" height="34" rx="17" fill="#d9f3ec"/>
-  <text class="cap teal" x="1048" y="118" text-anchor="middle">可选</text>
-  <text class="cap muted" x="580" y="139" text-anchor="middle">屏幕交互</text>
-  <path class="wire" d="M514 105H646" stroke="#657892" marker-end="url(#c)"/>
-  <path class="wire" d="M646 160H514" stroke="#657892" marker-end="url(#c)"/>
-
-  <g class="wire" stroke="#346cce" marker-end="url(#a)">
-    <path d="M72 263V197"/><path d="M293 197V263"/>
+  <text x="190" y="248" class="head">Mac 控制台</text>
+  <text x="190" y="280" class="body">浏览器 · Skydive</text>
+  <!-- Each direction has its own label and arrowhead. -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.5">
+    <path d="M760 107H360m13-11-13 11 13 11" stroke="#3169da"/>
+    <path d="M360 232H760m-13-11 13 11-13 11" stroke="#05897b"/>
   </g>
-  <g class="wire" stroke="#108576" marker-end="url(#b)">
-    <path d="M688 197V263"/><path d="M920 263V197"/>
+  <text x="560" y="84" class="label" style="fill:#275abd">投屏画面 · 可选口令音频</text>
+  <text x="560" y="270" class="label" style="fill:#057868">点击与滑动 · 字幕与状态</text>
+  <rect x="477" y="144" width="166" height="50" rx="25" fill="#1b3151"/>
+  <text x="560" y="176" class="label" style="fill:white">USB · ADB</text>
+  <!-- Headset with a curved faceplate and an open strap. -->
+  <g transform="translate(810 48)">
+    <ellipse cx="120" cy="150" rx="94" ry="10" fill="#9fbccc" opacity=".35"/>
+    <path d="M23 84Q21 22 72 16Q123 3 175 16Q217 25 218 84" fill="none" stroke="#a1b7ce" stroke-width="21"/>
+    <path d="M23 76Q19 22 72 12Q120 1 169 12Q219 22 217 76" fill="none" stroke="url(#metal)" stroke-width="17"/>
+    <rect x="7" y="64" width="226" height="50" rx="20" fill="#869db5"/>
+    <path d="M20 82Q24 31 120 31T220 82L217 112Q213 150 169 143Q146 139 136 125Q120 108 104 125Q94 139 71 143Q27 150 23 112Z" fill="url(#metal)" stroke="#a2b6cb" stroke-width="1.5"/>
+    <path d="M29 88Q31 42 120 42T211 88L208 111Q201 144 168 135Q149 129 137 115Q120 100 103 115Q91 129 72 135Q39 144 32 111Z" fill="url(#glass)"/>
+    <path d="M35 83Q48 44 133 48L101 83 39 109Z" fill="url(#shine)"/>
+    <g fill="#0c182d" stroke="#547595" stroke-width="1.5"><circle cx="57" cy="108" r="7"/><circle cx="183" cy="108" r="7"/></g>
+    <g fill="#88cbef"><circle cx="55" cy="106" r="2"/><circle cx="181" cy="106" r="2"/></g>
+    <path d="M110 79v9m10-15v21m10-15v9" stroke="#91ffe3" stroke-width="5" fill="none" stroke-linecap="round"/>
   </g>
-  <text class="flow blue" x="89" y="238">预览与状态</text>
-  <text class="flow blue" x="310" y="238">点击、拖动、输入</text>
-  <text class="flow teal" x="705" y="238">原窗、回复与状态</text>
-  <text class="flow teal" x="937" y="238">语音开关</text>
-
-  <rect x="40" y="271" width="1080" height="178" rx="18" fill="#122540"/>
-  <text class="host white" x="66" y="311">Mac 本地服务</text>
-  <text class="light" x="1094" y="310" text-anchor="end">Python + Swift · 仅监听 127.0.0.1</text>
-  <path d="M65 327H1095 M580 346V426" stroke="#3b506a" stroke-width="1.5"/>
-  <rect x="66" y="348" width="90" height="36" rx="9" fill="#cee1ff"/>
-  <text class="port blue" x="111" y="373" text-anchor="middle">8787</text>
-  <text class="host white" x="174" y="374">控制台接口</text>
-  <text class="light" x="66" y="418">帧调度、目标窗口校验、输入派发</text>
-  <rect x="682" y="348" width="90" height="36" rx="9" fill="#c1f3e4"/>
-  <text class="port teal" x="727" y="373" text-anchor="middle">8788</text>
-  <text class="host white" x="790" y="374">视频与随行接口</text>
-  <text class="light" x="682" y="418">视频接收、回复同步、本地口令识别</text>
-
-  <rect x="0" y="500" width="1160" height="222" fill="#e7eef7"/>
-  <path d="M0 500H1160" stroke="#acbed4" stroke-dasharray="6 6" stroke-width="1.6"/>
-  <rect x="505" y="479" width="150" height="42" rx="21" fill="#fff" stroke="#afc1d6"/>
-  <text class="cap" x="580" y="506" text-anchor="middle">USB · ADB</text>
-  <g class="wire" stroke="#346cce" marker-end="url(#a)">
-    <path d="M72 552V457"/><path d="M293 457V552"/>
-  </g>
-  <g class="wire" stroke="#108576" marker-end="url(#b)">
-    <path d="M688 457V552"/><path d="M920 552V457"/>
-  </g>
-  <text class="flow blue" x="89" y="486">JPEG 与窗口列表</text>
-  <text class="flow blue" x="310" y="533">触控、鼠标、按键</text>
-  <text class="flow teal" x="705" y="533">字幕、原窗与状态</text>
-  <text class="flow teal" x="937" y="486">按钮与口令音频</text>
-
-  <rect class="paper" x="40" y="560" width="464" height="113" rx="17"/>
-  <text class="name" x="66" y="607">PICO OS 6</text>
-  <text class="body" x="66" y="645">应用窗口、头显视野、可选 H.264 视频</text>
-  <rect class="paper" x="656" y="560" width="464" height="113" rx="17"/>
-  <text class="name" x="682" y="607">Orbit 随行</text>
-  <text class="body" x="682" y="645">跨应用悬浮字幕、快捷按钮、可选麦克风</text>
-  <rect x="0" y="687" width="1160" height="75" rx="24" fill="#e7eef7"/>
-  <g stroke="#233d5a" stroke-width="2.6" fill="none" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M44 716Q44 709 50 709H70Q76 709 76 716L77 725Q77 733 69 730L63 726Q60 724 57 726L51 730Q43 733 43 725Z"/>
-    <path d="M50 717h4m12 0h4"/>
-  </g>
-  <text class="host" x="92" y="729">PICO Space Pro</text>
-  <text class="body" x="1118" y="729" text-anchor="end">视频与随行应用经 adb reverse 访问本机 8788 端口</text>
+  <text x="930" y="248" class="head">PICO Space Pro</text>
+  <text x="930" y="280" class="body">应用窗口 · Orbit 随行</text>
+  <path d="M58 313H1062" stroke="#cbdbe7"/>
+  <text x="560" y="353" class="body">仅本机监听　 ·　 控制台 8787　 /　 视频与随行 8788</text>
 </svg>

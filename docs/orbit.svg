@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 364" width="1120" height="364" role="img" aria-labelledby="title desc">
+<title id="title">Orbit 随行的悬浮操作</title>
+<desc id="desc">小花上方显示可以上下拖动的字幕。三颗按钮从左到右为申请或确认启动语音、退出 Mac 上的 Skydive、重新定位悬浮球。中间的声波是没有 Mac 原窗时的图标。</desc>
+<defs>
+  <linearGradient id="bg" x2=".93" y2=".36"><stop stop-color="#0b1830"/><stop offset=".62" stop-color="#19284d"/><stop offset="1" stop-color="#102542"/></linearGradient>
+  <radialGradient id="aura"><stop stop-color="#397cfa" stop-opacity=".45"/><stop offset=".48" stop-color="#3c69e6" stop-opacity=".18"/><stop offset="1" stop-color="#486efa" stop-opacity="0"/></radialGradient>
+  <linearGradient id="ring" x2=".8" y2="1"><stop stop-color="#9bfcf1"/><stop offset=".55" stop-color="#6793ff"/><stop offset="1" stop-color="#d9b8ff"/></linearGradient>
+  <radialGradient id="face" cx=".32" cy=".18" r=".9"><stop stop-color="#225b89"/><stop offset=".85" stop-color="#0b1b3e"/></radialGradient>
+  <style>
+   text{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;fill:white;font-weight:600;font-size:25px}
+   .note{fill:#b3c6e0;font-size:19px;font-weight:400}
+   .wave{transform-box:fill-box;transform-origin:center;animation:speak 1.45s ease-in-out infinite alternate}
+   .b{animation-delay:-.6s}.c{animation-delay:-1s}
+   @keyframes speak{0%,95%{transform:scaleY(.64)}45%{transform:scaleY(1.18)}}
+   @media(prefers-reduced-motion:reduce){.wave{animation:none}}
+  </style>
+</defs>
+<rect width="1120" height="364" rx="28" fill="url(#bg)"/>
+<circle cx="559" cy="175" r="295" fill="url(#aura)"/>
+<g fill="none" stroke-width="1.5" stroke="#819cc7" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M265 83H346L376 62H406"/>
+  <path d="M861 144H743L694 181H631"/>
+  <path d="M265 260H402L431 278H467"/>
+  <path d="M856 261H715L686 278H652"/>
+</g>
+<g fill="#83fce2"><circle cx="406" cy="62" r="4"/><circle cx="631" cy="181" r="4"/><circle cx="467" cy="278" r="4"/><circle cx="652" cy="278" r="4"/></g>
+<text x="61" y="79">浮动字幕</text><text x="61" y="111" class="note">长回复可上下拖动</text>
+<text x="61" y="255">启动语音</text><text x="61" y="287" class="note">点一次申请，再点确认</text>
+<text x="892" y="139">聆听状态</text><text x="892" y="171" class="note">开启时有流光动效</text>
+<text x="892" y="256">重新定位</text><text x="892" y="288" class="note">将小花移回视野</text>
+<rect x="420" y="32" width="280" height="61" rx="30.5" fill="#f5f8ff"/>
+<text x="560" y="70" text-anchor="middle" style="font-size:21px;fill:#254582">这段路线全长 5.2 公里。</text>
+<circle cx="560" cy="174" r="60" fill="none" stroke="#789cfd" stroke-width="10" opacity=".17"/>
+<circle cx="560" cy="174" r="53" fill="url(#face)" stroke="url(#ring)" stroke-width="4"/>
+<g stroke="#89fbe0" stroke-width="7" stroke-linecap="round">
+ <path d="M544 163v22" class="wave"/><path d="M560 153v42" class="wave b"/><path d="M576 163v22" class="wave c"/>
+</g>
+<g fill="#ecf3ff"><circle cx="501" cy="276" r="24"/><circle cx="560" cy="288" r="24"/><circle cx="619" cy="276" r="24"/></g>
+<g stroke="#193960" stroke-width="2.7" fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <rect x="497" y="264" width="8" height="15" rx="4" fill="#285d9f" stroke="none"/>
+ <path d="M493 274v1a8 8 0 0 0 16 0v-1M501 284v3M553 281l14 14m0-14-14 14"/>
+ <circle cx="619" cy="276" r="4"/>
+ <path d="M608 271v-3q0-3 3-3h3m10 0h3q3 0 3 3v3m0 10v3q0 3-3 3h-3m-10 0h-3q-3 0-3-3v-3"/>
+</g>
+<text x="560" y="343" text-anchor="middle" class="note">中间 × 退出 Mac 上的 Skydive</text>
+</svg>

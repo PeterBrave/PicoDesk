@@ -53,6 +53,22 @@ python3 -B server.py --open
 
 ## 编译与使用 Orbit 随行
 
+### Android 悬浮版（Release）
+
+普通用户可直接[下载已签名的小花](https://github.com/PeterBrave/PicoDesk/releases/latest/download/Orbit.apk)。编译 Android 版仅需 JDK 21、Android SDK Platform 35、Build Tools 35.0.0 和常规命令行工具。先设置 `JAVA_HOME`、`ANDROID_HOME`。Mac 集成另需 Xcode。
+
+```sh
+bash OrbitAndroid/build.sh
+adb -d install -r OrbitAndroid/build/Orbit.apk
+bash start.command --orbit
+```
+
+[Android 入口](../OrbitAndroid/LaunchActivity.java)使用标准 Activity 和系统悬浮窗。它与 Spatial 版共用[悬浮服务和小花实现](../OrbitSpatial/app/src/main/java/local/picodesk/orb)，包括字幕、按钮、麦克风、操作缩略图与重连。悬浮需要系统允许在其他应用上层显示。没有权限时，备用界面是普通 Android 窗口。这个版本不包含 PICO 的原生共享空间窗口容器。
+
+本地构建默认把测试签名存放在 `~/Library/Application Support/PicoDesk/OrbitAndroid/.private`，也可设置 `ORBIT_ANDROID_HOME` 指定父目录。保留该目录用于升级，不要提交或上传它。`bash OrbitAndroid/build.sh --unsigned` 只生成已对齐的未签名包，不能直接安装。两种入口使用相同的包名，不能并存，发布与本地构建也使用不同签名。
+
+### PICO 共享空间版（可选）
+
 准备 Xcode、JDK 21、Gradle 8.13、Android SDK Platform 35 和 Build Tools 35.0.0。设置 `JAVA_HOME`、`ANDROID_HOME`，确保 `gradle` 和 `adb` 在 PATH 中。首次构建会从 Maven 下载 PICO Spatial SDK 6.3.4 等依赖，需具备相应使用权限。Mac 脚本还会编译语音组件，需要支持 Apple SpeechAnalyzer 的工具链。
 
 ```sh
@@ -62,7 +78,9 @@ adb -d install -r OrbitSpatial/app/build/outputs/apk/debug/app-debug.apk
 python3 -B server.py --open --native
 ```
 
-需要完整随行和视频点按时，在已编译 Mac 组件的源码目录用 `bash start.command --video` 启动，再从控制台打开悬浮球。
+### 设置与配对
+
+需要随行和视频点按时，用 `bash start.command --orbit --video` 启动，再从控制台打开悬浮球。
 
 若 Android 提示签名不匹配，请保留原应用与数据，使用原签名构建或改在测试设备安装。不要为覆盖安装直接卸载。
 
@@ -76,7 +94,7 @@ python3 -B server.py --open --native
 
 ## 本地口令与关闭方式
 
-本地口令默认关闭。使用系统悬浮模式，点「开启本地口令」并允许 PICO 麦克风。开启期间，头显持续经 USB 传音频给 Mac 做本地识别，不保存录音或转写。正常对话仍使用 Skydive 自己选择的音频输入。
+本地口令默认关闭。使用系统悬浮模式，点「开启本地口令」，在新版 Android 随行里确认「开启口令」，并允许 PICO 麦克风。开启期间，头显持续经 USB 传音频给 Mac 做本地识别，不保存录音或转写。正常对话仍使用 Skydive 自己选择的音频输入。
 
 - 单独说「小花启动」，等提示后在 12 秒内另说「确认启动」。用 Mac 按钮或随行左键启动时，也要在同一处确认。不同来源不能交叉确认。
 - 「小花状态」查询状态。「小花退出」「小花关闭」「小花关机」都会请求退出 Skydive。请看 Mac 确认是否已退出，后台聆听可能消耗账户用量。
@@ -94,6 +112,27 @@ python3 -B server.py --open --native
 | 口令未就绪 | 用 `./VoiceCommands --check` 检查本机中文模型，再检查悬浮和录音权限。临时故障按 5、20、60 秒间隔最多重试三次。缺少模型时先处理提示，再关闭并重新开启口令。 |
 
 预览下方的耗时可展开查看。点按回执只表示输入命令返回。新预览可能还没显示应用响应，视频帧率也可能包含补帧。排查慢操作时分别看参考截图、匹配、窗口校验和 ADB 耗时。
+
+## 实测表现
+
+以下是同一台 PICO Space Pro 的历史实测。浏览器统计实际绘制次数，视频可能含补帧。采集分辨率、范围和场景存在差异。
+
+| 测量项 | 结果 |
+| --- | --- |
+| 普通头显视野 | 启动共享前，两段各 10 秒分别绘制 26、34 帧 |
+| USB 视频 | 1440 × 752，操作期间连续两段各 10 秒，各绘制 300 帧 |
+| 视频点按 | 独立测试应用记录到 8 次点按，5 次命中圆靶，3 次落在靶外 |
+| 点按往返 | 从浏览器处理松手到收到指令回执，中位数 715 毫秒 |
+
+这些数字不包含 Skydive 理解口令和应用最终显示变化的时间，也不能推算头显刷新率。它们来自此前的控制台测试。新发布的纯 Android 悬浮入口还需要在不同 PICO OS 版本上实测。
+
+## 参与开发
+
+欢迎提交 [Issue](https://github.com/PeterBrave/PicoDesk/issues/new) 或 [PR / MR](https://github.com/PeterBrave/PicoDesk/compare)。从 main 新建分支，一次解决一个可复现问题。说明设备、系统、操作模式、改动前后的表现和验证方法。上传前请移除序列号、配对码、真实对话、签名材料和个人画面。
+
+- **优先改进点按。** 固定目标和窗口尺寸，报告命中、误点、拒绝次数，分开测量预览帧率和操作到可见变化的中位数与 P95。
+- **完善反馈与重连。** 验证休眠、拔插和权限失效，研究视频模式的光标反馈。请区分准备点击、输入回执和应用已响应。
+- **兼容性和深度实验。** 欢迎补充其他机型实测。当前只用二维画面定位，没有第三方窗口位姿、距离或眼动数据。环境深度实验仅做过编译验证，不随控制台启动。
 
 ## 开发与验证
 

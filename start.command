@@ -6,13 +6,15 @@ export PATH="${PATH}:/opt/homebrew/bin:/usr/local/bin:$HOME/Library/Android/sdk/
 die() { printf 'PicoDesk · %s\n' "$*" >&2; exit 1; }
 video=0
 captions=0
+orbit=0
 check=0
 for flag in "$@"; do
     case "$flag" in
         --video) video=1 ;;
         --captions) captions=1 ;;
+        --orbit) orbit=1 ;;
         --check) check=1 ;;
-        *) die '用法为 bash start.command [--video] [--captions] [--check]' ;;
+        *) die '用法为 bash start.command [--orbit] [--video] [--captions] [--check]' ;;
     esac
 done
 
@@ -41,7 +43,10 @@ if ((video)); then
 fi
 "$py" -c 'import sys; sys.exit(sys.version_info < (3,9))' 2>/dev/null ||
     die '请安装 Python 3.9 或更高版本，确保在终端能运行 python3。'
-if ((captions)) && [[ ! -x SkydiveCapture || SkydiveCapture.swift -nt SkydiveCapture ]]; then
+if ((orbit)); then
+    echo '检查 Orbit 随行组件。首次使用会在本机编译，口令与屏幕采集须手动开启。'
+    bash build-mac.sh --orbit || die '请检查 Xcode 与 macOS SDK。只需基本投屏时可运行 bash start.command。'
+elif ((captions)) && [[ ! -x SkydiveCapture || SkydiveCapture.swift -nt SkydiveCapture ]]; then
     echo '正在本机编译只读回复采集组件。请在控制台手动开启回复同步。'
     xcrun swiftc -O -parse-as-library SkydiveCapture.swift -o SkydiveCapture ||
         die '编译失败。请检查 Xcode 和 macOS SDK。投屏与留言可用 bash start.command。'
@@ -56,6 +61,9 @@ for name in ('index.html', 'cast.js', 'orbvideo.js', 'fastview.js', 'pointer.js'
 print('控制台文件、Python 和 adb 路径检查通过，未连接头显。')
 print('视频点按依赖', '就绪' if server.spatialmap.available else '可选，请加 --video')
 print('回复采集组件', '就绪' if Path('SkydiveCapture').is_file() else '可选，请加 --captions')
+print('Orbit 随行组件', '就绪' if all(Path(name).is_file() for name in (
+    'OrbText','OrbGlyph','SkyStatus','SkyWindow','SkydiveCapture',
+    'Orbit Voice Bridge.app/Contents/MacOS/Orbit Voice Bridge')) else '可选，请加 --orbit')
 PY
     exit 0
 fi

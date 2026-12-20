@@ -229,7 +229,7 @@ section:nth-child(n+3){border-top:1px solid var(--line)}
 </main>
 <dialog id="companion" aria-labelledby="followTitle">
 <div class="heading"><h2 id="followTitle">Orbit 随行</h2><button class="link" id="closeCompanion">关闭</button></div>
-<p><span id="orbTip">字幕与小花可以悬浮在其他应用上方。PICO 系统决定空间位置。</span><span id="readerTip" hidden>在头显选「在原生面板中显示」，或授权后点「显示悬浮字幕」。关闭此弹窗后，可用「给我留言」测试连接。</span><span id="notInstalled">只看留言和回复，可安装下载包里的 NativeReply.apk。需要小花和口令，请从源码构建 Orbit 随行。投屏无需字幕应用。</span></p>
+<p><span id="orbTip">字幕与小花可以悬浮在其他应用上方。PICO 系统决定空间位置。</span><span id="readerTip" hidden>在头显选「在原生面板中显示」，或授权后点「显示悬浮字幕」。关闭此弹窗后，可用「给我留言」测试连接。</span><span id="notInstalled">在头显安装启动包里的 Orbit.apk 即可使用小花。只看留言可选 NativeReply.apk。投屏无需字幕应用。</span></p>
 <div class="heading"><span id="viewState">等待连接</span><button id="startCompanion" class="primary">打开原生字幕</button></div>
 <div id="orbOptions" style="margin:14px 0 18px">
 <div style="display:flex;gap:6px;flex-wrap:wrap"><button id="orbLeft">球在左侧</button><button id="orbRight">球在右侧</button><button id="orbWindow">可拖动窗口</button><button id="orbOff">关闭悬浮球</button></div>
@@ -823,7 +823,7 @@ function companionStatus(online){
   $('followTitle').textContent=device.orbInstalled?'Orbit 随行':'原生字幕';
   $('skyControls').hidden=!device.skyControl;
   $('replyTip').textContent=device.orbInstalled&&device.skyControl===false?
-    '完整悬浮球需要在源码目录运行 ./build-mac.sh。使用快速启动包时，请安装 NativeReply.apk，从「全部应用」打开「随行字幕」。':
+    '停止控制台后用 bash start.command --orbit 启动，即可准备小花和字幕组件。':
     device.captureInstalled===false?
     '如需同步 Mac 上的回复，请停止控制台，再用 bash start.command --captions 启动。':
     device.orbInstalled?'通过 USB 同步 Mac 小花原窗和当前可见的文字气泡。文字识别可能有误，识别较慢时会重排字形。':
@@ -835,9 +835,10 @@ function companionStatus(online){
   $('skyStart').textContent=sky.pendingSource==='mac'?'确认启动':'启动语音';
   $('skyStart').disabled=companionBusy||!online||!device.awake||!['off','idle'].includes(sky.actual)||!sky.trusted;
   $('skyStop').disabled=companionBusy||!online||sky.actual==='off'&&sky.state!=='pending';
-  $('voiceArm').disabled=companionBusy||!online||!device.orbInstalled||!device.awake;
+  $('voiceArm').disabled=companionBusy||!online||!device.orbInstalled||!device.awake||(!sky.wanted&&device.commandHelper===false);
   $('voiceArm').textContent=sky.wanted?'关闭本地口令':'开启本地口令';
   $('voiceHelp').textContent=(sky.voiceHint||(sky.audioError?'口令识别未就绪':sky.listening?'本地口令已开启':sky.wanted?'等待头显麦克风或语音组件':'本地口令已关闭'))+'。'+(sky.hint||'')+(!sky.trusted?' 自动开麦需要在 Mac 授权 Orbit Voice Bridge。':'');
+  if(device.commandHelper===false)$('voiceHelp').textContent+=' 本地口令需要支持 SpeechAnalyzer 的 Mac 和 Xcode。';
   $('follow').textContent=device.orbInstalled?'悬浮球 · '+({on:'聆听中',idle:'待命',muted:'已静音',off:'已关闭',pending:'待确认',working:'任务中'}[sky.state]||'未知'):'原生字幕';
   $('orbOptions').hidden=!device.orbInstalled;
   if(!connected)aim.cancel();

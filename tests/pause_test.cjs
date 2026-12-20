@@ -70,10 +70,14 @@ function esc(extra={}) {
   assert.equal(elements.captions.disabled,false);
   run('device.orbInstalled=true;companionStatus(true)');
   assert.equal(elements.skyControls.hidden,true);
-  assert.match(elements.replyTip.textContent,/NativeReply/);
+  assert.match(elements.replyTip.textContent,/--orbit/);
   run('device.skyControl=true;companionStatus(true)');
   assert.equal(elements.readerTip.hidden,true);
   assert.equal(elements.followTitle.textContent,'Orbit 随行');
   assert.equal(elements.skyControls.hidden,false);
+  run('device.awake=true;device.commandHelper=false;companionStatus(true)');
+  assert.equal(elements.voiceArm.disabled,true);
+  run('device.commandHelper=true;companionStatus(true)');
+  assert.equal(elements.voiceArm.disabled,false);
   console.log('PASS dialogs, Escape, key repeat, remote pause, offline switch');
 })().catch(e=>{console.error(e);process.exitCode=1});
