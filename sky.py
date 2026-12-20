@@ -1,9 +1,24 @@
 """Local Skydive status and an explicit, two-step on switch. No stored speech."""
 from pathlib import Path
-import time,subprocess,os,select,threading,queue,tempfile,json,secrets,re
+import time,subprocess,os,select,threading,queue,tempfile,json,secrets,re,math
 from time import monotonic as now
 ROOT=Path(__file__).resolve().parent
 LABEL={'muted':'已静音','on':'正在聆听','off':'已关闭','idle':'应用已开，麦克风未使用','unknown':'状态未知','offline':'未连接','working':'正在处理','pending':'等待确认'}
+VOICE_ERRORS={
+    'NO_HELPER':'请在 Mac 编译 VoiceCommands 组件',
+    'NO_ZH_MODEL':'请在 Mac 检查是否已安装中文语音识别模型',
+    'LOCALE_LIMIT':'Mac 本地语音识别的语言名额已满',
+    'LOCALE_UNAVAILABLE':'Mac 无法为本地口令分配中文语音资源',
+    'PCM_FORMAT':'本机中文模型不支持头显音频格式',
+    'MODEL_UNAVAILABLE':'Mac 中文语音模型暂不可用',
+    'START_TIMEOUT':'本地口令识别启动超时',
+    'PCM_INPUT':'本地口令音频中断',
+    'PCM_ODD_BYTE':'本地口令音频格式异常',
+    'BACKPRESSURE':'本地口令识别未及时处理音频',
+    'ANALYSIS':'本地口令识别中断',
+}
+VOICE_MANUAL={'NO_HELPER','NO_ZH_MODEL','LOCALE_LIMIT','LOCALE_UNAVAILABLE','PCM_FORMAT'}
+VOICE_DELAYS=(5,20,60)
 def bridge(action):
     if action not in ('listen','quit','access','probe','ask','launch'):raise ValueError()
     # For LaunchServices --stdout the file must not exist at invocation time.
@@ -32,7 +47,9 @@ class Sky:
         self.state='unknown';self.observed=-100;self.pending=0;self.source='';self.changing=''
         self.feedback='';self.expire=0;self.output=False;self.lastChange=-100
         self.mic='off';self.lastAudio=-100;self.probe=-100;self.rec=None;self.ready=False
-        self.q=None;self.audioError=False;self.meter=0.;self.serial=0
+        self.q=None;self.audioError=False;self.meter=0.
+        self.voiceError='';self.retryAt=0;self.failures=0
+        self.spawned=-100;self.audioSince=None;self.lastLevel=-100
         self.scopes=[];self.stopAfterStart=False
         self.task='';self.taskTime=-100;self.actionTitle='';self.actionTime=-100
         self.aim=None;self.aimSeq=0;self.aimUntil=0
@@ -124,7 +141,7 @@ class Sky:
     def health(self):
         while self.alive:
             with self.lock:
-                if self.rec and now()-max(self.lastAudio,self.probe)>2.3:self.cut()
+                self._voice_health(now())
                 if self.aim and now()>self.aimUntil:self.aim=None
                 if self.task and now()-self.taskTime>3:self.task=''
             time.sleep(.25)
@@ -133,10 +150,26 @@ class Sky:
         return msg
     def actual(self):
         return self.state if now()-self.observed<2.5 else 'unknown'
+    def _voice_status(self,t):
+        # This channel reflects only the local command recognizer. It cannot
+        # establish an active Mac conversation, task, or account usage.
+        if not self.wanted:return 'off','本地口令已关闭'
+        if self.voiceError:
+            reason=VOICE_ERRORS[self.voiceError]
+            if not self.retryAt:return 'error',reason+'。处理后请关闭再开启本地口令'
+            if t<self.retryAt:return 'retry',reason+'，%d 秒后可重试'%math.ceil(self.retryAt-t)
+            return 'waiting',reason+'，等待头显重新连接'
+        if not self.rec:
+            if self.mic=='blocked':return 'waiting','请检查头显麦克风权限和配对状态'
+            return 'waiting','等待头显麦克风连接'
+        if not self.ready:return 'starting','正在准备 Mac 本地口令识别'
+        if t-min(self.lastAudio,self.lastLevel)<1.25:
+            return 'listening','本地口令已就绪，正在接收头显音频'
+        return 'ready','本地识别组件已就绪，等待头显音频'
     def metadata(self):
         with self.lock:
             t=now();state=self.actual()
-            listening=bool(self.wanted and self.ready and t-self.lastAudio<1.25)
+            voiceState,voiceHint=self._voice_status(t)
             hint=self.feedback if t<self.expire else ''
             if self.pending>t:
                 state='pending'
@@ -145,18 +178,23 @@ class Sky:
             title=self.task if t-self.taskTime<3 and state in ('on','idle','muted') else ''
             if title and state=='idle':state='working'
             data={'state':state,'actual':self.actual(),'hint':hint,'task':title or (self.actionTitle if t-self.actionTime<3 else ''),
-                  'listening':listening,'microphone':self.mic,'wanted':self.wanted,'trusted':self.trusted,
+                  'listening':voiceState=='listening','microphone':self.mic,'wanted':self.wanted,'trusted':self.trusted,
+                  'voiceState':voiceState,'voiceHint':voiceHint,'voiceError':self.voiceError,
+                  'voiceRetryMs':max(0,math.ceil((self.retryAt-t)*1000)),
                   'audioError':self.audioError,'pendingSource':self.source if self.pending>t else ''}
             if self.aim and t<self.aimUntil:
                 seq,jpg,x,y,click=self.aim
-                data.update(aim=seq,x=x,y=y,click=click)
+                remaining=min(1000 if click else 460,math.ceil((self.aimUntil-t)*1000))
+                data.update(aim=seq,x=x,y=y,click=click,aimMs=remaining)
             return data
     def indicate(self,text):
         with self.lock:self.actionTitle=text[:52];self.actionTime=now()
     def point(self,jpg,x,y,click):
         with self.lock:
             if self.aim and self.aim[4] and not click and now()<self.aimUntil:return
-            self.aimSeq+=1;self.aim=(self.aimSeq,jpg,x,y,click);self.aimUntil=now()+(.83 if click else .46)
+            self.aimSeq+=1;self.aim=(self.aimSeq,jpg,x,y,click);self.aimUntil=now()+(1.0 if click else .46)
+    def clear_aim(self):
+        with self.lock:self.aim=None
     def target(self,i):
         with self.lock:
             if self.aim and self.aim[0]==i and now()<self.aimUntil:return self.aim[1]
@@ -212,36 +250,79 @@ class Sky:
     def voice(self,enabled):
         with self.lock:
             self.wanted=enabled
-            if not enabled:self.cut()
+            if not enabled:
+                self.cut()
+                self.failures=0;self.retryAt=0;self.audioError=False;self.voiceError=''
+                self.mic='off'
+    def _voice_failure(self,reason):
+        # Called under lock. Neither a reader EOF nor the next headset probe
+        # may bypass the retry budget or carry a confirmation across helpers.
+        self.cut()
+        self.voiceError=reason if reason in VOICE_ERRORS else 'ANALYSIS'
+        self.audioError=True;self.failures+=1;self.retryAt=0
+        if self.voiceError not in VOICE_MANUAL and self.failures<=len(VOICE_DELAYS):
+            self.retryAt=now()+VOICE_DELAYS[self.failures-1]
+    def _voice_health(self,t):
+        if not self.rec:return
+        if t-max(self.lastAudio,self.probe)>2.3:
+            self.cut()
+        elif not self.ready and t-self.spawned>15:
+            self._voice_failure('START_TIMEOUT')
+        elif self.audioSince is not None and t-max(self.audioSince,self.lastLevel)>3:
+            self._voice_failure('BACKPRESSURE')
+    @staticmethod
+    def _reap(p):
+        try:
+            try:p.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.wait(timeout=1)
+        except (OSError,subprocess.TimeoutExpired):pass
     def cut(self):
         with self.lock:
             if self.source=='voice':self.pending=0
             proc=self.rec;self.rec=None;self.ready=False;self.lastAudio=-100;self.probe=-100
-            self.q=None;self.meter=0
-            if proc and proc.poll() is None:
-                try:proc.terminate()
-                except OSError:pass
+            self.q=None;self.meter=0;self.audioSince=None;self.lastLevel=-100
+            if proc:
+                if proc.poll() is None:
+                    try:proc.terminate()
+                    except OSError:pass
+                self.thread(self._reap,proc)
     def pause(self):
         with self.lock:
             self.pending=0;self.aim=None;self.task='';self.actionTitle='';self.feedback='';self.cut()
     def receive(self,b):
         with self.lock:
             if not self.alive or not self.wanted:return False
-            if self.rec is not None and self.rec.poll() is not None:self.cut()
+            t=now()
+            # Let the reader drain any final error code before a new probe.
+            if self.rec is not None and self.rec.poll() is not None:return False
+            self._voice_health(t)
+            # A zero-byte preflight after PCM starts denotes a new recorder.
+            # Discard the previous stream and its pending voice confirmation.
+            if self.audioSince is not None and (not b or t-self.lastAudio>=1.25):
+                self._voice_failure('PCM_INPUT')
+                return False
             if not b:
-                self.probe=now()
+                if self.voiceError and (not self.retryAt or t<self.retryAt):return False
+                self.probe=t
                 if not self.rec:
                     try:
                         self.rec=subprocess.Popen([str(ROOT/'VoiceCommands')],stdin=subprocess.PIPE,stdout=subprocess.PIPE,
                                            stderr=subprocess.DEVNULL,bufsize=0)
-                    except OSError:self.audioError=True;return False
+                    except (FileNotFoundError,PermissionError):
+                        self._voice_failure('NO_HELPER');return False
+                    except OSError:
+                        self._voice_failure('ANALYSIS');return False
+                    self.spawned=t;self.retryAt=0;self.voiceError=''
                     self.q=queue.Queue(7);self.ready=False;self.audioError=False
                     self.thread(self.pipe,self.rec,self.q);self.thread(self.listen,self.rec)
                 return self.ready
             if not self.ready or not self.rec or len(b)!=4800:return False
             try:self.q.put_nowait(b)
-            except queue.Full:self.cut();return False
-            self.lastAudio=now()
+            except queue.Full:self._voice_failure('BACKPRESSURE');return False
+            if self.audioSince is None:self.audioSince=t
+            self.lastAudio=t
             return True
     def pipe(self,p,q):
         try:
@@ -249,28 +330,45 @@ class Sky:
                 try:b=q.get(timeout=.5)
                 except queue.Empty:continue
                 if p is not self.rec:break
-                if p.stdin.write(b)!=len(b):break
+                view=memoryview(b)
+                while view:
+                    n=p.stdin.write(view)
+                    if not n:raise OSError('short write')
+                    view=view[n:]
+                del view
                 del b
         except (OSError,ValueError):pass
         finally:
             try:p.stdin.close()
             except OSError:pass
     def listen(self,p):
-        while self.alive and self.rec is p:
-            line=p.stdout.readline(80).decode('ascii','ignore').strip()
-            if not line:break
+        reason='ANALYSIS'
+        try:
+            while self.alive and self.rec is p:
+                raw=p.stdout.readline(80)
+                if not raw.endswith(b'\n'):break
+                line=raw[:-1].decode('ascii')
+                with self.lock:
+                    if p is not self.rec or not self.wanted:return
+                    if line.startswith('error:'):
+                        reason=line[6:];break
+                    if line=='ready':
+                        self.ready=True
+                    elif line.startswith('level:') and self.ready and self.audioSince is not None:
+                        value=float(line[6:])
+                        if not 0<=value<=1:break
+                        self.meter=value;self.lastLevel=now()
+                        # A helper that announces ready then dies is still a failure.
+                        if self.lastLevel-self.audioSince>=15:self.failures=0
+                    elif (line in ('start','stop','confirm','status') and self.ready
+                          and now()-min(self.lastAudio,self.lastLevel)<1 and p.poll() is None):
+                        self.command(line,'voice')
+        except (OSError,ValueError):pass
+        finally:
             with self.lock:
-                if p is not self.rec or not self.wanted:return
-                if line=='ready':self.ready=True
-                elif line.startswith('level:'):
-                    try:self.meter=float(line[6:])
-                    except ValueError:pass
-                elif line in ('start','stop','confirm','status') and now()-self.lastAudio<1:
-                    self.command(line,'voice')
-        with self.lock:
-            if p is self.rec:self.audioError=True;self.cut()
-        try:p.wait(timeout=1)
-        except subprocess.TimeoutExpired:p.kill()
+                if p is self.rec:self._voice_failure(reason)
+            try:p.stdout.close()
+            except OSError:pass
     def shutdown(self):
         with self.lock:
             self.alive=False;self.voice(False)

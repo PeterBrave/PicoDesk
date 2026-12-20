@@ -47,6 +47,7 @@ public final class OrbView extends ViewGroup {
     private final Copy text;
     private final ImageView bubbleImage;
     private final Flower flower;
+    private final AimPreview preview;
     private final Control voiceButton, closeButton, recenterButton;
     private final GradientDrawable sheet;
     private Session session=Session.UNKNOWN;
@@ -57,7 +58,6 @@ public final class OrbView extends ViewGroup {
     private int columnWidth,footerHeight,gap;
     private float densityScale=1f;
     private OrbFeed feed;
-    private int generation;
     private IntConsumer sizes;
     private Runnable voice,close,recenter;
     Runnable quit;
@@ -112,6 +112,8 @@ public final class OrbView extends ViewGroup {
         addView(scroll);
         flower=new Flower(ctx);
         addView(flower);
+        preview=new AimPreview(ctx);
+        addView(preview);
         voiceButton=new Control(ctx,0,"麦克风");
         closeButton=new Control(ctx,1,"关闭");
         recenterButton=new Control(ctx,2,"重新定位");
@@ -162,11 +164,14 @@ public final class OrbView extends ViewGroup {
         boolean changed=next!=session;
         if(changed){
             session=next;flower.entered=SystemClock.uptimeMillis();
+            for(Control button:new Control[]{voiceButton,closeButton,recenterButton}){
+                button.setEnabled(!disconnected);button.setAlpha(disconnected?.54f:1f);
+            }
             if(next!=Session.ON)flower.level=flower.smoothed=0;
             flower.invalidate();voiceButton.invalidate();describe();
         }
         if(disconnected){
-            reply="";replyImage=null;task="";setMacWindow(null);
+            reply="";replyImage=null;task="";setMacWindow(null);preview.clear();
         }
         if(disconnected||!hint.equals(note)){
             hint=note;
@@ -186,8 +191,22 @@ public final class OrbView extends ViewGroup {
         voiceButton.setContentDescription("麦克风，"+session.label);
     }
 
-    void receiveAim(OrbFeed source,Bitmap bitmap,float x,float y,boolean click) {
-        // No preview cards. Input feedback belongs to the selected Mac window.
+    boolean allowMic(){
+        return pinned && isAttachedToWindow() && Settings.canDrawOverlays(getContext());
+    }
+    void receiveAim(OrbFeed source,Bitmap bitmap,float x,float y,boolean click,long expires){
+        if(source!=feed)return;
+        if(bitmap==null || session==Session.OFFLINE){
+            if(preview.getVisibility()==VISIBLE)preview.clear();
+        }else preview.show(bitmap,x,y,click,expires);
+    }
+    void linkLost(OrbFeed source,String reason,boolean terminal){
+        if(source!=feed)return;
+        setSession("offline",reason);
+        if(terminal && pinned)postDelayed(()->{if(source==feed && quit!=null)quit.run();},2600);
+    }
+    void receiveReply(OrbFeed source,Bitmap image,String body,boolean status){
+        if(source==feed && session!=Session.OFFLINE)update(image,body,status);
     }
     void receiveState(OrbFeed source,String state,String message,String label,boolean ready) {
         if(source!=feed)return;
@@ -196,11 +215,11 @@ public final class OrbView extends ViewGroup {
         if(summon && recenterWindow!=null)post(recenterWindow);
         setTask(session==Session.OFFLINE?"":label);
         PicoMic mic=PinService.mic;
-        if(mic!=null)setLevel(mic.level());
+        setLevel(ready && pinned && mic!=null?mic.level():0);
     }
     private void update(Bitmap image,String value,boolean status) {
         String next=clean(value);
-        if(pinned && (!Settings.canDrawOverlays(getContext()) || (status && next.isEmpty()))){
+        if(pinned && !Settings.canDrawOverlays(getContext())){
             if(quit!=null)quit.run();
             return;
         }
@@ -214,7 +233,7 @@ public final class OrbView extends ViewGroup {
     private void renderCaption() {
         String copy=reply;
         Bitmap bitmap=copy.isEmpty()?replyImage:null;
-        String note=hint.equals(copy)||hint.equals(task)||session==Session.OFFLINE?"":hint;
+        String note=hint.equals(copy)||hint.equals(task)?"":hint;
         if(copy.isEmpty() && bitmap==null && !note.isEmpty()){copy=note;note="";}
         String title=task.equals(copy)?"":task;
         if(!note.isEmpty())title=title.isEmpty()?note:title+"\n"+note;
@@ -306,7 +325,13 @@ public final class OrbView extends ViewGroup {
         }
         int avatar=Math.max(1,Math.round(footerHeight*128f/FOOT));
         // The Mac Launcher can widen while a command is in progress.
-        flower.measure(exactly(Math.max(avatar,w-px(18))),exactly(avatar));
+        if(preview.getVisibility()==VISIBLE){
+            // Reserve only footer space. A preview never changes the caption
+            // viewport, the overlay size, scroll position or the touch mask.
+            float u=footerHeight/(float)FOOT;
+            flower.measure(exactly(Math.round(148*u)),exactly(avatar));
+            preview.measure(exactly(Math.round(232*u)),exactly(Math.round(114*u)));
+        }else flower.measure(exactly(Math.max(avatar,w-px(18))),exactly(avatar));
         int hitSize=Math.max(1,Math.round(footerHeight*50f/FOOT));
         voiceButton.measure(exactly(hitSize),exactly(hitSize));
         closeButton.measure(exactly(hitSize),exactly(hitSize));
@@ -329,7 +354,10 @@ public final class OrbView extends ViewGroup {
             scrollAfterLayout=-1;
         }
         float u=footerHeight/(float)FOOT;
-        centered(flower,mid,base+Math.round(64*u));
+        if(preview.getVisibility()==VISIBLE){
+            centered(flower,mid-Math.round(123*u),base+Math.round(64*u));
+            centered(preview,mid+Math.round(80*u),base+Math.round(61*u));
+        }else centered(flower,mid,base+Math.round(64*u));
         centered(voiceButton,mid-Math.round(54*u),base+Math.round(147*u));
         centered(closeButton,mid,base+Math.round(160*u));
         centered(recenterButton,mid+Math.round(54*u),base+Math.round(147*u));
@@ -531,16 +559,14 @@ public final class OrbView extends ViewGroup {
 
     @Override protected void onAttachedToWindow(){
         super.onAttachedToWindow();
-        int stamp=++generation;
-        feed=new OrbFeed(key,pinned,this,(bmp,body,status)->post(()->{
-            if(stamp==generation)update(bmp,body,status);
-        }));
+        feed=new OrbFeed(key,pinned,this);
         feed.start();
         if(sizes!=null&&targetHeight>0)post(report);
     }
     @Override protected void onDetachedFromWindow(){
-        ++generation;removeCallbacks(report);lastReported=-1;
+        removeCallbacks(report);lastReported=-1;
         if(feed!=null)feed.stop();
+        preview.clear();
         feed=null;session=Session.UNKNOWN;hint=task=reply="";replyImage=null;
         flower.mac=null;flower.level=flower.smoothed=0;
         renderCaption();

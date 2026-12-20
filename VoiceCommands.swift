@@ -22,8 +22,22 @@ private enum Event: String, CaseIterable {
 // No transcripts, diagnostic strings from the OS, or input bytes leave this process.
 private enum Failure: String, Error {
     case usage = "USAGE", missing = "NO_ZH_MODEL", prepare = "MODEL_UNAVAILABLE"
+    case allocation = "LOCALE_UNAVAILABLE", limit = "LOCALE_LIMIT", format = "PCM_FORMAT"
     case input = "PCM_INPUT", malformed = "PCM_ODD_BYTE", engine = "ANALYSIS"
     case overflow = "BACKPRESSURE", selfTest = "SELF_TEST"
+
+    // Keep system error messages and identifiers out of the wire protocol.
+    static func classify(_ error: Error, fallback: Failure) -> Failure {
+        if let known = error as? Failure { return known }
+        guard let speech = error as? SFSpeechError else { return fallback }
+        switch speech.code {
+        case .assetLocaleNotAllocated, .cannotAllocateUnsupportedLocale: return .allocation
+        case .tooManyAssetLocalesAllocated: return .limit
+        case .noModel: return .missing
+        case .unexpectedAudioFormat, .incompatibleAudioFormats: return .format
+        default: return fallback
+        }
+    }
 }
 private func emit(_ line: String) {
     let data = Data((line + "\n").utf8)
@@ -40,7 +54,7 @@ private func fail(_ failure: Failure) -> Never {
 private enum Backend: Sendable {
     case speech(SpeechTranscriber)
     case dictation(DictationTranscriber)
-    var module: any SpeechModule {
+    var module: any LocaleDependentSpeechModule {
         switch self {
         case .speech(let m): return m
         case .dictation(let m): return m
@@ -51,22 +65,34 @@ private enum Backend: Sendable {
         let zh = Locale(identifier: "zh-CN")
         var candidates: [Backend] = []
         if SpeechTranscriber.isAvailable,
-           let locale = await SpeechTranscriber.supportedLocale(equivalentTo: zh),
-           await SpeechTranscriber.installedLocales.contains(locale) {
+           let locale = await SpeechTranscriber.supportedLocale(equivalentTo: zh) {
             candidates.append(.speech(SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [.fastResults,.volatileResults], attributeOptions: [])))
         }
-        if let locale = await DictationTranscriber.supportedLocale(equivalentTo: zh),
-           await DictationTranscriber.installedLocales.contains(locale) {
+        if let locale = await DictationTranscriber.supportedLocale(equivalentTo: zh) {
             candidates.append(.dictation(DictationTranscriber(locale: locale, contentHints: [.shortForm],
               transcriptionOptions: [], reportingOptions: [.frequentFinalization], attributeOptions: [])))
         }
-        guard !candidates.isEmpty else { throw Failure.missing }
+        var failure = Failure.missing
         // Local dictation finalizes short utterances sooner, with an explicit frequent-finalization option.
         for backend in candidates.reversed() {
-            let modules = [backend.module]
-            guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: modules),
-                  format.channelCount == 1, format.sampleRate == 16000, format.commonFormat == .pcmFormatInt16
-            else { continue }
+            let module = backend.module
+            let modules: [any SpeechModule] = [module]
+            guard await AssetInventory.status(forModules: modules) == .installed else { continue }
+            do {
+                // Installed assets can belong to another app. Reserve the module's
+                // own locales before preparing. A false return means already reserved.
+                guard !module.selectedLocales.isEmpty else { throw Failure.allocation }
+                for locale in module.selectedLocales {
+                    _ = try await AssetInventory.reserve(locale: locale)
+                }
+            } catch {
+                failure = Failure.classify(error, fallback: .allocation)
+                continue
+            }
+            let formats = await module.availableCompatibleAudioFormats
+            guard let format = formats.first(where: {
+                $0.channelCount == 1 && $0.sampleRate == 16000 && $0.commonFormat == .pcmFormatInt16
+            }) else { failure = .format; continue }
             let analyzer = SpeechAnalyzer(modules: modules,
               options: .init(priority: .userInitiated, modelRetention: .whileInUse))
             do {
@@ -78,10 +104,11 @@ private enum Backend: Sendable {
                 try await analyzer.prepareToAnalyze(in: format)
                 return (backend, analyzer, format)
             } catch {
+                failure = Failure.classify(error, fallback: .prepare)
                 await analyzer.cancelAndFinishNow()
             }
         }
-        throw Failure.prepare
+        throw failure
     }
     func consume() async {
         do {
@@ -95,7 +122,7 @@ private enum Backend: Sendable {
                     if let command = Event.match(String(r.text.characters)) { emit(command.rawValue) }
                 }
             }
-        } catch { fail(.engine) }
+        } catch { fail(Failure.classify(error, fallback: .engine)) }
     }
 }
 
@@ -129,9 +156,9 @@ private func pumpPCM(_ format: AVAudioFormat, _ output: AsyncStream<AnalyzerInpu
         if size % 2 != 0 { throw Failure.malformed }
         pcm.frameLength = AVAudioFrameCount(size/2)
         let energy = rms(data, count: size/2)
-        emit(String(format: "level:%.4f", locale: Locale(identifier: "en_US_POSIX"), energy))
         switch output.yield(AnalyzerInput(buffer: pcm)) {
-        case .enqueued: break
+        case .enqueued:
+            emit(String(format: "level:%.4f", locale: Locale(identifier: "en_US_POSIX"), energy))
         case .terminated: throw Failure.engine
         case .dropped: throw Failure.overflow
         @unknown default: throw Failure.engine
@@ -150,6 +177,15 @@ private func selfTest() throws {
         ("小花确认启动",nil), ("小花重启",nil), ("小花关闭浏览器",nil)
     ]
     for (sample, expected) in tests where Event.match(sample) != expected { throw Failure.selfTest }
+    // Only synthetic error values. Do not query language assets or prepare a model.
+    let errors: [(SFSpeechError.Code, Failure)] = [
+        (.assetLocaleNotAllocated,.allocation), (.tooManyAssetLocalesAllocated,.limit),
+        (.noModel,.missing), (.incompatibleAudioFormats,.format), (.moduleOutputFailed,.engine)
+    ]
+    for (code, expected) in errors {
+        let error = NSError(domain: SFSpeechError.errorDomain, code: code.rawValue)
+        guard Failure.classify(error, fallback: .engine) == expected else { throw Failure.selfTest }
+    }
     guard rms([0,0], count: 2) == 0, rms([Int16.min],count: 1) == 1,
           rms([16384,-16384],count: 2) == 0.5 else { throw Failure.selfTest }
 }
@@ -174,7 +210,6 @@ private func selfTest() throws {
             output.finish()
             try await analyzer.finalizeAndFinishThroughEndOfInput()
             await results.value
-        } catch let failure as Failure { fail(failure) }
-        catch { fail(.engine) }
+        } catch { fail(Failure.classify(error, fallback: .engine)) }
     }
 }

@@ -1,5 +1,5 @@
 """A temporary external mouse. Android unregisters it at EOF."""
-import json,subprocess,threading,time,math
+import json,subprocess,threading,time,math,os
 from device import Problem,adb
 REGISTER=dict(id=1,command='register',name='PicoDesk Mouse',vid=55,pid=41,bus='usb',
  configuration=[dict(type='UI_SET_EVBIT',data=['EV_KEY','EV_REL']),dict(type='UI_SET_KEYBIT',data=['BTN_LEFT','BTN_RIGHT','BTN_MIDDLE']),dict(type='UI_SET_RELBIT',data=['REL_X','REL_Y','REL_WHEEL'])])
@@ -8,14 +8,17 @@ class Mouse:
         self.lock=threading.RLock();self.p=None;self.ts=-10;self.lastMove=-100;self.active=False
     def send(self,msg):
         if self.p is None or self.p.poll() is not None:raise Problem('系统鼠标没有连接。')
-        try:self.p.stdin.write((json.dumps(msg)+'\n').encode());self.p.stdin.flush()
+        try:
+            packet=(json.dumps(msg)+'\n').encode()
+            if self.p.stdin.write(packet)!=len(packet):raise OSError('Mouse transport busy')
         except (OSError,ValueError):self.close();raise Problem('鼠标连接中断。')
     def connect(self,dev):
         with self.lock:
             if self.p and self.p.poll() is None:return self.active
             if time.monotonic()-self.ts<6:return False
             self.ts=time.monotonic();self.active=False
-            self.p=subprocess.Popen([adb,'-s',dev.serial,'shell','-T','uinput','-'],stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            self.p=subprocess.Popen([adb,'-s',dev.serial,'shell','-T','uinput','-'],stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,bufsize=0)
+            os.set_blocking(self.p.stdin.fileno(),False)
             self.send(REGISTER)
             for _ in range(7):
                 time.sleep(.1)

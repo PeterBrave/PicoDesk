@@ -52,6 +52,7 @@ pass
 *~
 work/
 private/
+.private/
 captures/
 screenshots/
 # macOS / Python / browser builds
@@ -93,3 +94,5 @@ out/
 *.tgz
 *.tar*
 *.idsig
+
+.vision/

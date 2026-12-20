@@ -40,12 +40,12 @@ public final class PicoMic {
         this.context = context.getApplicationContext();
         this.key = key;
         this.power = this.context.getSystemService(PowerManager.class);
-        rejected = key == null || !key.matches("[!-~]{1,256}");
+        rejected = key == null || !key.matches("[a-f0-9]{48}") || !commandKey.matches("[a-f0-9]{48}");
     }
 
     /** Called by the host on the main thread. No Android permission dialog is started here. */
-    public void start() {
-        if (rejected || session != null) return;
+    public synchronized void start() {
+        if (rejected || session != null || !permitted() || !awake()) return;
         Session next = new Session();
         session = next;
         next.guard.start();
@@ -53,7 +53,7 @@ public final class PicoMic {
     }
 
     /** Revoke the session immediately. Network teardown and recorder release run off the UI thread. */
-    public void stop() {
+    public synchronized void stop() {
         Session previous = session;
         session = null;
         if (previous != null) {
@@ -64,7 +64,7 @@ public final class PicoMic {
 
     public String status() {
         Session current = session;
-        if (rejected) return "blocked";
+        if (rejected || !permitted()) return "blocked";
         return current == null ? "idle" : current.state;
     }
 
@@ -227,7 +227,8 @@ public final class PicoMic {
                     if (payload.length > 0) stream.write(payload);
                 }
                 int status = h.getResponseCode();
-                if (status == HttpURLConnection.HTTP_FORBIDDEN) rejected = true;
+                if (active() && (status == HttpURLConnection.HTTP_FORBIDDEN
+                        || status == HttpURLConnection.HTTP_UNAUTHORIZED)) rejected = true;
                 return status == HttpURLConnection.HTTP_NO_CONTENT
                         && SystemClock.elapsedRealtime() < limit && ready();
             } finally {

@@ -11,8 +11,8 @@ android {
         applicationId = "local.picodesk.orb"
         minSdk = 35
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.3-source"
+        versionCode = 5
+        versionName = "1.4-source"
         ndk { abiFilters += "arm64-v8a" }
     }
     compileOptions {

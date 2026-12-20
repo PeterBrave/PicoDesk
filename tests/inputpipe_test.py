@@ -139,6 +139,15 @@ class PipeTests(unittest.TestCase):
         self.assertEqual(len(self.peers[0].writes),1)
         self.assertTrue(self.peers[0].exited)
 
+    def test_pause_before_write_never_reopens_or_sends(self):
+        with self.assertRaises(OSError):
+            self.pipe.send('PICO001',71,['tap',2,3],current=lambda:False)
+        self.assertEqual(self.peers,[])
+        check=iter([True,False])
+        with self.assertRaises(OSError):
+            self.pipe.send('PICO001',71,['tap',2,3],current=lambda:next(check))
+        self.assertEqual(len(self.peers[0].writes),0)
+
     def test_cancel_during_ack_and_no_queued_touch(self):
         def cancel(*args):
             with self.assertRaises(OSError): self.send()

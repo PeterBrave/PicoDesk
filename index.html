@@ -158,6 +158,17 @@ section:nth-child(n+3){border-top:1px solid var(--line)}
 #latency{background:transparent;border:none;height:auto;min-height:0;white-space:normal;text-align:left;padding:2px;line-height:1.35;color:#245aad;cursor:pointer}
 #metrics{width:min(540px,94vw)}#timingBody{line-height:1.75;font-size:13px}#timingBody div{display:flex;gap:12px;justify-content:space-between;border-bottom:1px solid #eef1f5;padding:5px 0}
 #timingBody b{font-variant-numeric:tabular-nums}
+#usbCanvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+#usbVideo,#fastSwipe{font-size:12px;padding:0 9px}
+#usbVideo[aria-pressed=true]{background:#fff0ec;color:#a0381c;border-color:#ffcac0}
+#fastSwipe[aria-pressed=true]{background:#eaf2ff;border-color:#bfd4ff;color:#215abf}
+#companion .check{display:flex;gap:8px;align-items:center;color:#344564;font-size:13px;margin-top:12px}
+#companion .check input{width:16px;height:16px;min-height:auto;accent-color:#215abf}
+#hint{min-width:0;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+#directTouch{padding:0 10px;font-size:12px;white-space:nowrap}
+#directTouch[aria-pressed=true]{background:#e3f7f1;color:#086556;border-color:#a6dbcb}
+#hint.warn{white-space:normal;line-height:1.35}
+#mouseTools{flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -169,13 +180,15 @@ section:nth-child(n+3){border-top:1px solid var(--line)}
 <main>
 <article>
 <div class="toolbar">
-<div class="segments"><button id="fov"><i data-i="eye"></i>头显视野</button><button id="window"><i data-i="pointer"></i>窗口点按</button></div>
+<div class="segments"><button id="fov"><i data-i="eye"></i>头显视野</button><button id="window" title="直接点击应用内容。使用 USB 视频时，切换到此模式将结束共享。"><i data-i="pointer"></i>窗口点按</button></div>
+<button id="usbVideo" hidden title="由头显授权，通过 USB 传输视频，本地匹配焦点窗口。画面点按可关闭。" aria-pressed="false">USB 视频</button>
 <button id="castButton" hidden title="需先在 Mac 打开 PICO 官方投屏。仅选择投屏窗口或标签页，不共享音频。">接入投屏窗口</button>
-<div id="mouseTools"><button id="mouse" aria-pressed="false" disabled>系统鼠标</button><button class="primary" id="mouseClick" disabled>按当前指针点击</button></div>
-<div id="swipes" hidden><button id="swipeUp" title="向上短滑当前窗口">上滑</button><button id="swipeDown" title="向下短滑当前窗口">下滑</button></div>
+<div id="mouseTools"><button id="directTouch" hidden aria-pressed="false" title="直接点击或拖动视频中的焦点应用，再点关闭。定位不准不会点击。">画面点按</button><button id="mouse" aria-pressed="false" disabled>系统鼠标</button><button class="primary" id="mouseClick" disabled>按当前指针点击</button></div>
+<div id="swipes" hidden><button id="swipeUp" title="向上短滑当前窗口">上滑</button><button id="swipeDown" title="向下短滑当前窗口">下滑</button><button id="fastSwipe" title="快速滑动开启后，长距离上下滑动按 160 毫秒发送。按住 Shift 可按原时长拖动。" aria-pressed="true">快速滑动</button></div>
 <span id="screenTitle" class="ellipsis"></span>
 </div>
 <div class="stage" id="stage">
+<canvas id="usbCanvas" hidden aria-label="头显授权共享的画面"></canvas>
 <video id="castPreview" muted playsinline disablepictureinpicture hidden></video>
 <img id="frame" alt="头显实时画面" draggable="false" hidden>
 <div id="placeholder"><i data-i="headset"></i><p id="big">正在连接头显</p><p id="detail"></p><button class="primary" data-key="WAKEUP" id="wake" hidden>唤醒设备</button></div>
@@ -220,6 +233,8 @@ section:nth-child(n+3){border-top:1px solid var(--line)}
 <div class="heading"><span id="viewState">等待连接</span><button id="startCompanion" class="primary">打开原生字幕</button></div>
 <div id="orbOptions" style="margin:14px 0 18px">
 <div style="display:flex;gap:6px;flex-wrap:wrap"><button id="orbLeft">球在左侧</button><button id="orbRight">球在右侧</button><button id="orbWindow">可拖动窗口</button><button id="orbOff">关闭悬浮球</button></div>
+<label class="check"><input id="aimSwitch" type="checkbox" checked>在头显短暂显示目标窗口缩略图和操作光标</label>
+<p>仅限窗口点按，需随行 1.4。缩略图经 USB 回传给已配对的头显，不保存。</p>
 <p>长字幕可在小花上方直接上下拖动。左键申请或确认启动，中间 × 退出 Mac 上的 Skydive，右键重新定位随行窗口。</p>
 </div>
 <div class="heading sub"><b>Skydive</b><span id="skyLive" role="status"></span></div>
@@ -264,7 +279,12 @@ let device={online:false,windows:[],apps:[]}, mode='fov', target=null, paused=fa
 let frameId='', objectURL='', drag=null, lastWheel=0, feedbackTimer, flashTimer;
 let frameRequest, statusRequest, statusTimer, frameTimer;
 const waitingFrames=[];
-let quickBusy=false,lastReport=null;
+let quickBusy=false,lastReport=null,fastSwipe=true;
+$('fastSwipe').onclick=()=>{
+  fastSwipe=!fastSwipe;
+  $('fastSwipe').setAttribute('aria-pressed',String(fastSwipe));
+  message(fastSwipe?'快速滑动已开 · 按住 Shift 保留拖动时长':'已恢复原时长拖动');
+};
 function updateSwipeButtons(){
   const available=interactive() && device.windows?.some(w=>w.id===target && w.focused);
   $('swipes').hidden=target==null||target==='fov'||paused;
@@ -287,7 +307,7 @@ function reportTiming(a,visual){
   $('latency').hidden=false;$('latency').textContent=txt+'  ›';
   $('latency').title='点按查看排队、校验、ADB 和预览耗时';
   const rows=[['按下到松开（发送前）',a.hold],['指令往返',a.reply-a.sent],['服务端动作排队',a.queue],
-    ['检查设备与窗口',a.validation],['校验当前画面和焦点',a.gate],['ADB 发送到回执',a.adb],
+    ['检查设备与窗口',a.validation],['获取窗口参考图',a.reference],['匹配视频点位',a.match],['校验当前画面和焦点',a.gate],['ADB 发送到回执',a.adb],
     ['其中请求的滑动时长',a.gesture || undefined]];
   if(visual)rows.push(['回执到新预览',visual.at-a.reply],['服务端回执到新采集开始',visual.start-a.ack],
     ['单帧采集',visual.cap],['浏览器解码',visual.decode],['解码到绘制回调',visual.paint]);
@@ -301,6 +321,7 @@ function reportTiming(a,visual){
 }
 $('latency').onclick=()=>{if(lastReport)$('metrics').showModal()};
 $('closeMetrics').onclick=()=>$('metrics').close();
+let lastReady=null;
 let speeds=[], lastGood=0, lastList='', lastApps='', sending=new Set();
 const headers={'X-Pico-Token':token};
 async function request(url,options={}){
@@ -313,9 +334,13 @@ function message(s,warn=false){
   $('hint').textContent=s;$('hint').classList.toggle('warn',warn);
   feedbackTimer=setTimeout(hints,3500);
 }
+function focusedWindow(){
+  return target!==null&&target!=='fov'&&device.windows?.some(w=>w.id===target&&w.focused);
+}
+const focusHint='仅预览 · 请在头显激活这个窗口，或点「跟随焦点」';
 function hints(){
   $('hint').classList.remove('warn');
-  $('hint').textContent=paused?'画面已隐藏，远程操作已停用':!device.online?'等待头显连接':target==='fov'?mouseHint():target===null?'等待画面':'点击、拖动或滚轮滑动 · Esc 暂停';
+  $('hint').textContent=paused?'画面已隐藏，远程操作已停用':!device.online?'等待头显连接':target==='fov'?mouseHint():target===null?'等待画面':!focusedWindow()?focusHint:'可点按 · 点击、拖动或滚动 · Esc 暂停';
 }
 function live(text,state=''){$('live').textContent=text;$('live').className=state}
 function placeholder(title,detail='',wake=false){
@@ -323,6 +348,7 @@ function placeholder(title,detail='',wake=false){
   $('detail').textContent=detail;$('wake').hidden=!wake;
 }
 function clearImage(){
+  aim.cancel();
   waitingFrames.length=0;lastReport=null;$('latency').hidden=true;$('latency').textContent='';updateSwipeButtons();
   clearMouse();
   $('mouseClick').disabled=true;frame.hidden=true;frame.removeAttribute('src');frameId='';drag=null;
@@ -331,15 +357,213 @@ function clearImage(){
   lastGood=0;speeds=[];
 }
 /*CAST_MODULE*/
+/*FASTVIEW_MODULE*/
+/*ORBVIDEO_MODULE*/
+/*POINTER_MODULE*/
+let pipe=null, retryStream=0, usb=null;
+const usbButton=$('usbVideo'),usbCanvas=$('usbCanvas');
+const aim=typeof makeAim==='function'?makeAim({
+  visibleId:()=>frameId,
+  eligible:()=>!document.hidden&&interactive()&&$('aimSwitch').checked&&device.orbInstalled&&device.viewConnected&&
+    device.windows.some(w=>w.id===target&&w.focused&&!['local.picodesk.orb','local.picodesk.reply','local.picodesk.video'].includes(w.pkg)),
+  current:()=>stream,
+  transmit:data=>post(data)
+}):{cancel(){},hover(){},tap(){},confirm(){}};
+$('aimSwitch').onchange=()=>{if(!$('aimSwitch').checked){aim.cancel();post({op:'clearAim'}).catch(()=>{})}};
+function stopPipe(){pipe?.stop();pipe=null}
+function stopVideo(){
+  clearVideoPress();
+  pendingVideo?.abort();
+  if(!usb)return;
+  const {controller,session}=usb;usb=null;
+  clearTimeout(controller.staleTimer);
+  controller.abort();mouseEnabled=false;clearMouse();
+  usbCanvas.hidden=true;usbCanvas.width=usbCanvas.height=0;
+  usbButton.setAttribute('aria-pressed','false');usbButton.textContent='USB 视频';
+  // stop may race the end of the consent UI, so the owner is unique per attempt.
+  request('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,
+    body:JSON.stringify({op:'videoStop',session})}).catch(()=>{});
+}
+function freshUsbFrame(state,frameId,t){
+  // Reject blank or protected content before accepting relative controls.
+  if(!state.checkAt||t>=state.checkAt){
+    state.checkAt=t+240;
+    if(!state.probe){
+      const c=document.createElement('canvas');c.width=20;c.height=12;
+      state.probe=c.getContext('2d',{willReadFrequently:true});
+    }
+    const ctx=state.probe;
+    try{
+      ctx.drawImage(usbCanvas,0,0,20,12);
+      const pixels=ctx.getImageData(0,0,20,12).data;
+      state.blank=!pixels.some((v,i)=>i%4!==3&&v>18);
+    }finally{ctx.clearRect(0,0,20,12)}
+  }
+  if(state.blank){
+    state.fid='';castAt=-Infinity;
+    if(mouseEnabled){mouseEnabled=false;clearMouse()}
+    showMouse();
+    if(!state.blankSince)state.blankSince=t;
+    if(t-state.blankSince>4000)throw Error('视频画面不可用');
+    return;
+  }
+  state.blankSince=0;
+  const first=!state.fid;
+  state.fid=frameId;castAt=t;
+  if(first)showMouse();
+  clearTimeout(state.controller.staleTimer);
+  state.controller.staleTimer=setTimeout(()=>{
+    if(state!==usb)return;
+    state.fid='';mouseEnabled=false;clearMouse();showMouse();
+    $('speed').textContent='画面静止';
+  },1100);
+}
+// The transparent input image is letterboxed to the exact canvas extent by
+// sizeLayer(). Capture its displayed frame at pointerdown, never the next one.
+let videoPress=null, pendingVideo=null;
+const directButton=$('directTouch');
+function videoLayer(){
+  const list=(device.windows||[]).filter(w=>w.focused);
+  if(list.length!==1||['local.picodesk.video','local.picodesk.orb','local.picodesk.reply','com.picoxr.systemui','com.android.systemui','com.android.permissioncontroller','com.google.android.permissioncontroller'].includes(list[0].pkg))return null;
+  return list[0].id;
+}
+function canPoint(){
+  return !!(usb?.direct&&usb.fid&&device.videoPointing&&device.awake&&device.online&&!paused&&
+    !document.hidden&&!mouseEnabled&&target==='fov'&&performance.now()-castAt<1100&&videoLayer());
+}
+function clearVideoPress(){
+  if(videoPress)videoPress.canvas.width=videoPress.canvas.height=0;
+  videoPress=null;
+}
+function refreshPoint(){
+  directButton.hidden=!usb||!device.videoPointing;
+  directButton.disabled=!!pendingVideo;
+  directButton.setAttribute('aria-pressed',String(!!usb?.direct));
+  directButton.textContent=usb?.direct?'画面点按 ✓':'画面点按';
+  if(usb)frame.classList.toggle('interactive',canPoint());
+  $('mouseClick').hidden=!!usb&&!mouseEnabled;
+}
+directButton.onclick=()=>{
+  if(!usb||pendingVideo||!device.videoPointing)return;
+  clearVideoPress();usb.direct=!usb.direct;mouseEnabled=false;clearMouse();showMouse();hints();
+};
+function videoDown(e){
+  if(!usb?.direct||!e.isPrimary||e.button!==0)return false;
+  e.preventDefault();
+  if(pendingVideo||videoPress){message('正在处理上一次操作');return true}
+  if(!canPoint()||!inside(e)){message(mouseHint(),true);return true}
+  const canvas=document.createElement('canvas');
+  canvas.width=usbCanvas.width;canvas.height=usbCanvas.height;
+  try{
+    canvas.getContext('2d',{alpha:false}).drawImage(usbCanvas,0,0);
+    if(e.type==='pointerdown')frame.setPointerCapture(e.pointerId);
+  }catch{message('读取当前帧失败，未发送操作',true);return true}
+  videoPress={canvas,state:usb,fid:usb.fid,layer:videoLayer(),id:e.pointerId,x:e.clientX,y:e.clientY,
+    point:point(e),time:performance.now()};
+  return true;
+}
+async function videoUp(e,wheel=0){
+  const a=videoPress;
+  if(!a||a.id!==e.pointerId)return;
+  videoPress=null;
+  const state=a.state,view=stream;
+  const valid=()=>state===usb&&stream===view&&canPoint()&&videoLayer()===a.layer&&
+    usbCanvas.width===a.canvas.width&&usbCanvas.height===a.canvas.height;
+  const held=performance.now()-a.time;
+  const ctrl=new AbortController();pendingVideo=ctrl;sending.add(ctrl);refreshPoint();
+  let timeout;
+  try{
+    if(!valid()||!inside(e)||held>850)throw Error('画面已变化或按住过久，未发送操作');
+    let end=point(e);
+    if(wheel)end={x:a.point.x,y:a.point.y-Math.sign(wheel)*.105};
+    const swipe=!!wheel||Math.hypot(e.clientX-a.x,e.clientY-a.y)>=5;
+    const meta={action:swipe?'swipe':'tap',session:state.session,frame:a.fid,layer:a.layer,
+      ...a.point,aim:$('aimSwitch').checked&&device.viewConnected&&device.orbInstalled,
+      event:Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('')};
+    if(swipe)Object.assign(meta,{x2:end.x,y2:end.y,ms:wheel?145:Math.round(Math.max(100,Math.min(fastSwipe&&!e.shiftKey?160:850,held)))});
+    if(swipe&&(end.y<=0||end.y>=1))throw Error('请在目标窗口中间滚动');
+    const sent=performance.now();
+    message('正在核对点位…');
+    const jpeg=await new Promise(resolve=>a.canvas.toBlob(resolve,'image/jpeg',.9));
+    if(!valid()||!jpeg||ctrl.signal.aborted||performance.now()-a.time>990)throw Error('画面已过期，未发送操作');
+    timeout=setTimeout(()=>ctrl.abort(),3800);
+    const r=await (await request('/api/video/touch',{method:'POST',signal:ctrl.signal,
+      headers:{'Content-Type':'image/jpeg','X-Pico-Point':JSON.stringify(meta)},body:jpeg})).json();
+    if(usb!==state||view!==stream||paused)return;
+    flash(e);
+    reportTiming({op:meta.action,hold:held,version:view,ack:r.ackMs,sent,reply:performance.now(),
+      validation:r.validationMs,match:r.matchMs,reference:r.referenceMs,adb:r.adbMs,gesture:r.gestureMs},null);
+    message(swipe?'窗口滑动已回执':'窗口点按已回执');
+  }catch(err){
+    if(usb===state&&view===stream&&!paused)message(err.name==='AbortError'?'回执超时，操作未重试':err.message,true);
+  }finally{
+    clearTimeout(timeout);a.canvas.width=a.canvas.height=0;
+    sending.delete(ctrl);if(pendingVideo===ctrl)pendingVideo=null;refreshPoint();
+  }
+}
+
+function tagMouse(data){
+  return usb?{...data,videoSession:usb.session,videoFrame:usb.fid}:data;
+}
+async function startVideo(){
+  if(usb){backToUSB();return}
+  if(target!=='fov'||paused||castStarted||picking||!device.online)return;
+  if(!device.videoInstalled){message('请先在头显安装 VideoBridge 组件，也可使用「接入投屏窗口」。',true);return}
+  if(!globalThis.OrbVideo?.canPlay()){message('浏览器不支持 WebCodecs，请用桌面 Chrome 打开。',true);return}
+  const session=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+  resetFeed();
+  const controller=new AbortController(),signal=controller.signal;
+  const state=usb={session,controller,direct:!!device.videoPointing};
+  castStarted=true;mouseEnabled=false;render();
+  usbButton.textContent='停止共享';usbButton.setAttribute('aria-pressed','true');
+  placeholder('请在头显确认共享','只接收视频，不录音。可直接点按焦点窗口，也可关闭画面点按。');
+  live('等待授权','wait');
+  const timeout=setTimeout(()=>{if(usb===state)backToUSB('共享请求已超时，已恢复 USB 预览。')},47500);
+  try{
+    await post({op:'videoStart',session},signal);
+    if(usb!==state)return;
+    const response=await request('/api/video',{signal,headers:{'X-Video-Session':session}});
+    await OrbVideo.play(response,usbCanvas,{signal,firstMs:45000,stallMs:4000,onFrame({frameId,width,height}){
+      if(usb!==state)return;
+      clearTimeout(timeout);
+      usbCanvas.hidden=false;$('placeholder').hidden=true;
+      const t=performance.now();
+      if(frame.hidden||state.w!==width||state.h!==height){
+        frame.classList.add('overCast');frame.hidden=false;sizeLayer();
+        mouseEnabled=false;clearMouse();state.fid='';clearVideoPress();state.w=width;state.h=height;
+      }
+      freshUsbFrame(state,frameId,t);
+      if(!videoTick){live('USB 视频','on');hints()}
+      speeds.push(t);speeds=speeds.filter(a=>t-a<3000);
+      if(!videoTick||t-videoTick>250){
+        videoTick=t;
+        const rate=speeds.length>1?'解码 '+((speeds.length-1)*1000/Math.max(1,t-speeds[0])).toFixed(1)+' 帧/秒':'';
+        $('speed').textContent=rate;
+        $('stats').textContent=width+' × '+height+' · H.264 '+(innerWidth<=980?rate:'');
+      }
+    }});
+  }catch(e){
+    if(usb===state)backToUSB(e.message+' · 已恢复 USB 预览');
+  }finally{clearTimeout(timeout)}
+}
+usbButton.onclick=startVideo;
+window.addEventListener('pagehide',()=>{stopPipe();stopVideo();aim.cancel()});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){
+    aim.cancel();if(usb)backToUSB('页面已隐藏，已停止视频共享。');
+    if(!castStarted){stream++;clearTimeout(frameTimer);frameRequest?.abort();stopPipe();clearImage()}
+  }else if(target!==null&&!paused&&!castStarted){resetFeed();capture(stream)}
+});
 const castButton=$('castButton'), video=$('castPreview');
 let castStarted=false, picking=false, videoTick=0, lastBeat=-Infinity, castAt=-Infinity;
 function sizeLayer(){
-  const w=video.videoWidth,h=video.videoHeight;
+  const w=usb?usbCanvas.width:video.videoWidth,h=usb?usbCanvas.height:video.videoHeight;
   if(!w||!h)return;
   const k=Math.min(stage.clientWidth/w,stage.clientHeight/h);
   frame.style.width=w*k+'px';frame.style.height=h*k+'px';
 }
 function clearCast(){
+  stopVideo();
   cast?.stop();
   castStarted=picking=false;videoTick=0;castAt=lastBeat=-Infinity;
   video.hidden=true;frame.classList.remove('overCast');
@@ -349,7 +573,7 @@ function backToUSB(reason){
   const was=castStarted;
   clearCast();
   if(was&&target==='fov'&&!paused){
-    resetFeed();capture(stream);live('连接中');
+    resetFeed();render();capture(stream);live('连接中');
     placeholder('恢复 USB 视野');
   }
   if(reason)message(reason,true);
@@ -357,7 +581,7 @@ function backToUSB(reason){
 const cast=typeof makeCast==='function'?makeCast(video,{
   onReady(){
     if(target!=='fov'||paused||!picking){clearCast();return}
-    stream++;clearTimeout(frameTimer);frameRequest?.abort();clearImage();
+    stream++;clearTimeout(frameTimer);frameRequest?.abort();stopPipe();clearImage();
     picking=false;castStarted=true;video.hidden=false;
     castButton.textContent='返回 USB';castButton.setAttribute('aria-pressed','true');
     live('视频连接中','wait');
@@ -402,18 +626,30 @@ function fit(){
 }
 new ResizeObserver(fit).observe(stage);
 function resetFeed(){
+  stopPipe();aim.cancel();
   if(castStarted||picking)clearCast();
   stream++;clearTimeout(frameTimer);frameRequest?.abort();clearImage();
 }
 async function capture(version){
-  if(version!==stream||paused||target===null||castStarted)return;
+  if(version!==stream||paused||target===null||castStarted||document.hidden)return;
   let wait=0,nextURL='';
 
   if(drag){frameTimer=setTimeout(()=>capture(version),24);return}
-  const before=performance.now();const req=frameRequest=new AbortController();
-  const timeout=setTimeout(()=>req.abort(),12000);
+  const before=performance.now();
+  const continuous=!!globalThis.PicoFrames&&typeof ReadableStream!=='undefined'&&before>=retryStream;
+  const req=frameRequest=pipe?.controller||new AbortController();
+  const timeout=setTimeout(()=>req.abort(),continuous?4800:8000);
   try{
-    const r=await request('/api/frame?id='+encodeURIComponent(target)+'&after='+encodeURIComponent(frameId),{signal:req.signal});
+    const query='?id='+encodeURIComponent(target)+'&after='+encodeURIComponent(frameId);
+    let r;
+    if(continuous){
+      if(!pipe){
+        const response=await request('/api/stream'+query,{signal:req.signal});
+        if(version!==stream||req.signal.aborted)return;
+        pipe=new PicoFrames.Latest(response.body.getReader(),req);
+      }
+      r=await pipe.next();
+    }else r=await request('/api/frame'+query,{signal:req.signal});
     const head=performance.now();const id=r.headers.get('X-Frame-Id');
     const img=new Image();
     nextURL=URL.createObjectURL(await r.blob());const body=performance.now();img.src=nextURL;await img.decode();const decoded=performance.now();
@@ -441,10 +677,15 @@ async function capture(version){
           if(lastReport===a)reportTiming(a,{at,start:started,cap:ms,decode:decoded-body,paint:at-decoded});
         }
       });
-      lastGood=performance.now();live('LIVE','on');profile?.measure(before,head,body,decoded,r,id);
+      lastGood=performance.now();live(continuous?'LIVE':'单帧','on');profile?.measure(before,head,body,decoded,r,id);
     }
   }catch(e){
     if(version!==stream||paused)return;
+    if(continuous){
+      stopPipe();req.abort();retryStream=performance.now()+8000;
+      if(!lastGood||performance.now()-lastGood>1700){clearImage();placeholder('正在切换单帧预览')}
+      return;
+    }
     profile?.error();wait=280;live('重试中','wait');
     if(!lastGood||performance.now()-lastGood>2000){
       clearImage();
@@ -472,11 +713,11 @@ function apps(){
 function shortcut(id,regex){
   const candidates=device.apps.filter(a=>regex.test(a.name+' '+a.pkg));
   const app=candidates.find(a=>/pico|bytedance/i.test(a.pkg))||candidates[0];
-  $(id).disabled=paused||!device.online||!app;
+  $(id).disabled=!!usb||paused||!device.online||!app;
   $(id).title=app?app.name:'未检测到对应应用';$(id).onclick=()=>app&&launch(app);
 }
 function select(which){
-  if(which!=='fov'&&(castStarted||picking))backToUSB();
+  if(which!=='fov'&&(castStarted||picking))clearCast();
   if(which==='fov'&&mode!=='fov')mouseEnabled=true;
   mode=which;render();
   if(matchMedia('(max-width:750px)').matches)window.scrollTo(0,0);
@@ -505,17 +746,20 @@ function render(){
     $('windows').replaceChildren(...list.map(w=>listButton(w,w===current,w.focused?'焦点':w.w+'×'+w.h,()=>select(w.id))));
     if(!list.length)$('windows').innerHTML='<div class="empty">'+(paused?'已暂停':online?'当前没有可点击的窗口':'等待头显连接')+'</div>';
   }
-  document.querySelectorAll('[data-key],#send button,#text').forEach(b=>b.disabled=!online);
-  $('open').disabled=!online||!device.apps.length;
+  document.querySelectorAll('[data-key],#send button,#text').forEach(b=>b.disabled=!!usb||!online);
+  $('open').disabled=!!usb||!online||!device.apps.length;
   companionStatus(online);updateSwipeButtons();
   shortcut('browser',/浏览器|browser|chrome/i);shortcut('settings',/^(系统|PICO\s*)?设置\s|\.settings$|\.vrsettings$|^settings\s/i);
   const stamp=JSON.stringify(device.apps);
   if(lastApps!==stamp){lastApps=stamp;if(launcher.open)apps()}
   if(target!==next){
     resetFeed();target=next;hints();
-    frame.classList.toggle('interactive',!!current);
+    if(!next)lastReady=null;
     if(next!==null){live('连接中');placeholder('正在获取画面');capture(stream)}
   }
+  const ready=!!focusedWindow();
+  frame.classList.toggle('interactive',ready);
+  if(ready!==lastReady){lastReady=ready;drag=null;aim.cancel();hints()}
   showMouse();updateSwipeButtons();
   if(paused){live('已暂停');placeholder('控制已暂停','点击右上角「恢复」重新接收画面');hints()}
   else if(!online){live('未连接');placeholder('等待头显连接',device.message||'请连接 PICO 并确认 USB 调试授权');hints()}
@@ -529,7 +773,7 @@ async function poll(version=run){
   try{
     const d=await (await request('/api/status',{signal:req.signal})).json();
     if(version!==run||req!==statusRequest)return;
-    if(d.paused&&!paused){halt();return}
+    if(d.paused&&!paused){halt('remote');return}
     device={...d,windows:d.windows||[],apps:d.apps||[]};
     render();
   }catch(e){
@@ -537,7 +781,7 @@ async function poll(version=run){
     device={online:false,windows:[],apps:[],message:e.name==='AbortError'?'状态请求超时':e.message};render();
   }finally{
     clearTimeout(timeout);
-    if(version===run&&req===statusRequest&&!paused)statusTimer=setTimeout(()=>poll(version),1400);
+    if(version===run&&req===statusRequest&&!paused)statusTimer=setTimeout(()=>poll(version),device.online?1400:900);
   }
 }
 async function post(data,signal){
@@ -546,6 +790,10 @@ async function post(data,signal){
 }
 async function send(data,follow=false,hold=undefined){
   if(paused||!device.online)return false;
+  if(usb&&data.op!=='note'){
+    if(!['mouseClick','mouseWheel'].includes(data.op)||!mouseActive())return false;
+    data=tagMouse(data);
+  }
   const version=run, ctrl=new AbortController();sending.add(ctrl);
   try{
     const sent=performance.now(),seq=stream;
@@ -566,6 +814,7 @@ async function send(data,follow=false,hold=undefined){
 let companionBusy=false;
 function companionStatus(online){
   const installed=!!device.nativeInstalled, connected=!!(online&&installed&&device.viewConnected), enabled=!!device.captions;
+  const wanted=device.captionWanted??enabled;
   $('notInstalled').hidden=installed;
   $('orbTip').hidden=!device.orbInstalled;
   const sky=device.skydive||{};
@@ -577,9 +826,10 @@ function companionStatus(online){
   $('skyStop').disabled=companionBusy||!online||sky.actual==='off'&&sky.state!=='pending';
   $('voiceArm').disabled=companionBusy||!online||!device.orbInstalled||!device.awake;
   $('voiceArm').textContent=sky.wanted?'关闭本地口令':'开启本地口令';
-  $('voiceHelp').textContent=(sky.audioError?'口令识别未就绪':sky.listening?'本地口令已开启':sky.wanted?'等待头显麦克风或语音组件':'本地口令已关闭')+'。'+(sky.hint||'')+(!sky.trusted?' 自动开麦需要在 Mac 授权 Orbit Voice Bridge。':'');
+  $('voiceHelp').textContent=(sky.voiceHint||(sky.audioError?'口令识别未就绪':sky.listening?'本地口令已开启':sky.wanted?'等待头显麦克风或语音组件':'本地口令已关闭'))+'。'+(sky.hint||'')+(!sky.trusted?' 自动开麦需要在 Mac 授权 Orbit Voice Bridge。':'');
   $('follow').textContent=device.orbInstalled?'悬浮球 · '+({on:'聆听中',idle:'待命',muted:'已静音',off:'已关闭',pending:'待确认',working:'任务中'}[sky.state]||'未知'):'原生字幕';
   $('orbOptions').hidden=!device.orbInstalled;
+  if(!connected)aim.cancel();
   for(const el of $('orbOptions').querySelectorAll('button'))el.disabled=companionBusy||!online||!installed;
 
   $('note').placeholder=installed?'通过原生字幕显示回复':'请先安装 Orbit 随行';
@@ -591,10 +841,10 @@ function companionStatus(online){
   $('viewState').textContent=connected?(device.orbMode==='overlay'?'系统悬浮 · 已连接':device.orbMode==='shared'?'独立窗口 · 已连接':'字幕已连接'):installed?'字幕未连接':'尚未安装';
   $('startCompanion').textContent=device.orbInstalled?'打开悬浮球':'打开原生字幕';
   $('startCompanion').disabled=companionBusy||!online||!installed;
-  $('captionStatus').textContent=device.captionStatus||(enabled?'已开启':'未开启');
-  $('captions').textContent=enabled?'停止回复同步':'开启回复同步';
-  $('captions').disabled=companionBusy||!installed||paused||(!online&&!enabled);
-  $('captions').setAttribute('aria-pressed',String(enabled));
+  $('captionStatus').textContent=[device.captionStatus||(enabled?'已开启':'未开启'),device.captionOutput].filter(Boolean).join(' · ');
+  $('captions').textContent=wanted?'停止回复同步':'开启回复同步';
+  $('captions').disabled=companionBusy||paused||(!wanted&&(!installed||!online));
+  $('captions').setAttribute('aria-pressed',String(wanted));
   $('note').disabled=$('noteForm').querySelector('button').disabled=!online||!installed;
 }
 $('follow').onclick=()=>{
@@ -603,14 +853,15 @@ $('follow').onclick=()=>{
 };
 $('closeCompanion').onclick=()=>$('companion').close();
 async function configure(data){
-  if(companionBusy||paused||!device.nativeInstalled)return;
+  const disabling=data.op==='captions'&&data.enabled===false;
+  if(companionBusy||paused||(!device.nativeInstalled&&!disabling))return;
   companionBusy=true;companionStatus(device.online);
   $('companionMsg').textContent='';
   const version=run,ctrl=new AbortController();sending.add(ctrl);
   try{
     const result=await post(data,ctrl.signal);
     if(version!==run)return;
-    if(data.op==='captions')device.captions=data.enabled;
+    if(data.op==='captions')device.captionWanted=data.enabled;
     $('companionMsg').textContent=result.message||'';
     await poll(version);
   }catch(e){if(version===run)$('companionMsg').textContent=e.message}
@@ -624,7 +875,7 @@ $('orbLeft').onclick=()=>configure({op:'companion',side:'left'});
 $('orbRight').onclick=()=>configure({op:'companion',side:'right'});
 $('orbWindow').onclick=()=>configure({op:'companion',mode:'window'});
 $('orbOff').onclick=()=>configure({op:'companion',mode:'stop'});
-$('captions').onclick=()=>configure({op:'captions',enabled:!device.captions});
+$('captions').onclick=()=>configure({op:'captions',enabled:!(device.captionWanted??device.captions)});
 $('noteForm').onsubmit=async e=>{
   e.preventDefault();
   const text=$('note').value;
@@ -644,7 +895,7 @@ function point(e){
   const r=frame.getBoundingClientRect(), clamp=x=>Math.min(1,Math.max(0,x));
   return {x:clamp((e.clientX-r.left)/r.width),y:clamp((e.clientY-r.top)/r.height)};
 }
-function interactive(){return !paused&&target!==null&&target!=='fov'&&frameId&&!frame.hidden}
+function interactive(){return !document.hidden&&!paused&&focusedWindow()&&frameId&&!frame.hidden}
 function flash(e){
   const r=stage.getBoundingClientRect();
   $('dot').style.left=e.clientX-r.left+'px';$('dot').style.top=e.clientY-r.top+'px';
@@ -654,26 +905,33 @@ function flash(e){
 let mouseEnabled=true,frozen=false,previous=null,press=null,dx=0,dy=0,tick=0;
 let movement=null,lastMovement=-Infinity,mouseState='',wheelBusy=false;
 function mouseActive(){
-  return target==='fov'&&mouseEnabled&&device.mouseReady!==false&&device.online&&!paused&&!frame.hidden&&(!castStarted||(performance.now()-castAt<1100&&!document.hidden));
+  return !document.hidden&&(!usb||!!usb.fid)&&target==='fov'&&mouseEnabled&&device.mouseReady!==false&&device.online&&!paused&&!frame.hidden&&(!castStarted||(performance.now()-castAt<1100&&!document.hidden));
 }
 function mouseHint(){
+  if(usb&&!usb.fid)return '等待有效视频帧 · 鼠标已关闭';
+  if(usb?.direct)return videoLayer()?'直接点按或拖动焦点窗口 · 不必切换':'请在头显中选中要操作的应用';
+  if(usb&&!mouseEnabled)return 'USB 视频仅观看 · 可见头显指针时启用相对鼠标 · 窗口点按会结束共享';
   if(device.mouseReady===false)return '等待系统鼠标';
-  if(!mouseEnabled)return castStarted?'投屏视频 · 仅观看。点「系统鼠标」启用相对移动。':'系统鼠标已关闭 · 仅观看';
+  if(!mouseEnabled)return castStarted?'投屏视频 · 仅观看。点「系统鼠标」启用相对移动。':'仅观看 · 要直接点击应用，请选「窗口点按」';
   if(frozen)return '指针已固定 · 按空格或「按当前指针点击」 · 再点画面恢复移动';
   return '相对移动 · 单击画面固定指针，按空格确认点击 · Esc 暂停';
 }
 function showMouse(){
   const fov=target==='fov',ready=device.mouseReady!==false;
-  castButton.hidden=!fov||!device.castAvailable||!cast||paused||!!profile;
+  usbButton.hidden=!globalThis.OrbVideo||!fov||paused||!!profile||(castStarted&&!usb)||picking;
+  usbButton.disabled=!usb&&(!device.online||!device.awake);
+  castButton.hidden=!!usb||!fov||!device.castAvailable||!cast||paused||!!profile;
   $('mouseTools').hidden=!fov;$('screenTitle').hidden=fov;
-  $('mouse').disabled=!fov||!ready;$('mouse').textContent=ready?'系统鼠标':'等待系统鼠标';
+  $('mouse').disabled=!fov||!ready||!!(usb&&!usb.fid);
+  $('mouse').textContent=!ready?'等待系统鼠标':usb?(mouseEnabled?'关闭相对鼠标':'启用相对鼠标'):'系统鼠标';
   $('mouse').setAttribute('aria-pressed',String(fov&&ready&&mouseEnabled));
   $('mouse').title=mouseEnabled?'关闭相对移动':'启用相对移动';
   $('mouseClick').disabled=!mouseActive();
   frame.classList.toggle('track',fov&&ready&&mouseEnabled&&!frozen);
   frame.classList.toggle('frozen',fov&&frozen);
   if(!fov||!ready||!mouseEnabled)clearMouse();
-  const state=[target,ready,mouseEnabled,frozen].join('/');
+  refreshPoint();
+  const state=[target,ready,mouseEnabled,frozen,!!usb,!!usb?.fid,usb?.direct,usb&&videoLayer()].join('/');
   if(state!==mouseState){mouseState=state;hints()}
 }
 function resetMouse(){
@@ -684,7 +942,7 @@ function clearMouse(){
 }
 function scheduleMouse(){
   if(tick||movement||!(dx||dy)||!mouseActive()||frozen)return;
-  tick=setTimeout(flushMouse,Math.max(0,Math.ceil(40-performance.now()+lastMovement)));
+  tick=setTimeout(flushMouse,Math.max(0,Math.ceil(20-performance.now()+lastMovement)));
 }
 async function flushMouse(){
   tick=0;
@@ -694,7 +952,7 @@ async function flushMouse(){
   if(!data.dx&&!data.dy)return;
   const req=movement=new AbortController();lastMovement=performance.now();
   const timeout=setTimeout(()=>req.abort(),1500);
-  try{await post(data,req.signal)}
+  try{await post(tagMouse(data),req.signal)}
   catch(e){if(!req.signal.aborted&&mouseActive())message(e.message,true)}
   finally{clearTimeout(timeout);if(movement===req){movement=null;scheduleMouse()}}
 }
@@ -705,6 +963,7 @@ function inside(e){
 frame.onpointerenter=frame.onpointerleave=resetMouse;
 window.addEventListener('blur',resetMouse);
 frame.onpointermove=e=>{
+  if(e.isPrimary&&interactive()&&!drag&&inside(e))aim.hover(frame,point(e),frameId);
   if(!mouseActive()||!e.isPrimary||!inside(e)){resetMouse();return}
   const x=e.clientX,y=e.clientY;
   if(press&&Math.hypot(x-press.x,y-press.y)>5)press.moved=true;
@@ -712,7 +971,12 @@ frame.onpointermove=e=>{
   if(previous){dx+=x-previous.x;dy+=y-previous.y;scheduleMouse()}
   previous={x,y};
 };
-$('mouse').onclick=()=>{mouseEnabled=!mouseEnabled;clearMouse();showMouse()};
+$('mouse').onclick=()=>{
+  if(usb&&!mouseEnabled&&(!usb.fid||performance.now()-castAt>=1100))return;
+  if(pendingVideo)return;
+  clearVideoPress();if(usb)usb.direct=false;
+  mouseEnabled=!mouseEnabled;clearMouse();showMouse();
+};
 function clickMouse(){if(mouseActive())send({op:'mouseClick'})}
 $('mouseClick').onclick=clickMouse;
 document.addEventListener('keydown',e=>{
@@ -721,6 +985,11 @@ document.addEventListener('keydown',e=>{
   e.preventDefault();if(!e.repeat)clickMouse();
 });
 frame.onpointerdown=e=>{
+  if(videoDown(e))return;
+  if(e.button===0&&e.isPrimary&&!paused&&!document.hidden){
+    if(target==='fov'&&!mouseActive()){message(mouseHint(),true);return}
+    if(target!==null&&target!=='fov'&&!focusedWindow()){message(focusHint,true);return}
+  }
   if(mouseActive()&&e.button===0&&e.isPrimary){
     press={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};
     previous={x:e.clientX,y:e.clientY};
@@ -730,9 +999,10 @@ frame.onpointerdown=e=>{
   e.preventDefault();frame.setPointerCapture(e.pointerId);
   drag={...point(e),id:e.pointerId,px:e.clientX,py:e.clientY,time:performance.now(),frame:frameId};
 };
-frame.onlostpointercapture=()=>{drag=null};
-frame.onpointercancel=()=>{drag=null;resetMouse()};
+frame.onlostpointercapture=()=>{drag=null;clearVideoPress()};
+frame.onpointercancel=()=>{drag=null;clearVideoPress();resetMouse()};
 frame.onpointerup=e=>{
+  if(videoPress){videoUp(e);return}
   if(target==='fov'){
     if(mouseActive()&&press&&e.pointerId===press.id&&!press.moved&&inside(e)&&Math.hypot(e.clientX-press.x,e.clientY-press.y)<6){
       frozen=!frozen;resetMouse();showMouse();
@@ -740,12 +1010,27 @@ frame.onpointerup=e=>{
     press=null;return;
   }
   if(!interactive()||!drag||drag.id!==e.pointerId)return;
-  const a=drag,b=point(e);drag=null;flash(e);
+  const a=drag,b=point(e),view=stream;drag=null;
   const start={x:a.x,y:a.y,frame:a.frame},held=performance.now()-a.time;
-  if(Math.hypot(a.px-e.clientX,a.py-e.clientY)<5)send({op:'tap',...start},false,held);
-  else send({op:'swipe',...start,x2:b.x,y2:b.y,ms:Math.round(Math.min(1200,Math.max(100,held)))},false,held);
+  if(Math.hypot(a.px-e.clientX,a.py-e.clientY)<5){
+    const ack=send({op:'tap',...start},false,held);
+    const snapshot=aim.tap(frame,start,a.frame);
+    ack.then(ok=>{if(ok&&view===stream&&!paused){flash(e);aim.confirm(snapshot)}});
+  }else{
+    const longVertical=fastSwipe&&!e.shiftKey&&Math.abs(a.y-b.y)>=.32&&Math.abs(a.x-b.x)<.12;
+    const ms=Math.round(Math.min(longVertical?160:1200,Math.max(100,held)));
+    send({op:'swipe',...start,x2:b.x,y2:b.y,ms},false,held).then(ok=>{if(ok&&view===stream&&!paused)flash(e)});
+  }
 };
 frame.addEventListener('wheel',e=>{
+  if(usb?.direct&&e.deltaY&&inside(e)){
+    e.preventDefault();
+    if(pendingVideo||videoPress||performance.now()-lastWheel<420)return;
+    lastWheel=performance.now();
+    videoDown({isPrimary:true,button:0,pointerId:-1,clientX:e.clientX,clientY:e.clientY,preventDefault(){}});
+    if(videoPress)videoUp({pointerId:-1,clientX:e.clientX,clientY:e.clientY},e.deltaY);
+    return;
+  }
   if(mouseActive()&&e.deltaY&&inside(e)){
     e.preventDefault();
     const now=performance.now();
@@ -756,9 +1041,9 @@ frame.addEventListener('wheel',e=>{
   }
   if(!interactive()||!e.deltaY||drag)return;
   e.preventDefault();const now=performance.now();
-  if(now-lastWheel<310)return;lastWheel=now;
+  if(wheelBusy||now-lastWheel<(fastSwipe?190:310))return;lastWheel=now;wheelBusy=true;
   const {x,y}=point(e),center=Math.max(.22,Math.min(.78,y)),d=.16*Math.sign(e.deltaY);
-  send({op:'swipe',x,y:center+d,x2:x,y2:center-d,ms:245,frame:frameId});
+  send({op:'swipe',x,y:center+d,x2:x,y2:center-d,ms:fastSwipe?145:245,frame:frameId}).finally(()=>wheelBusy=false);
 },{passive:false});
 // The side pane can be scrolled by dragging in compact layouts.
 const pane=document.querySelector('aside');
@@ -779,7 +1064,7 @@ pane.addEventListener('pointermove',e=>{
 window.addEventListener('pointerup',()=>{pan=null;setTimeout(()=>blockClick=false,0)});
 pane.addEventListener('click',e=>{if(blockClick){e.stopPropagation();e.preventDefault()}},true);
 let control=Promise.resolve();
-function halt(){
+function halt(source='button'){
   if(paused)return;
   paused=true;run++;statusRequest?.abort();clearTimeout(statusTimer);
   for(const ctrl of sending)ctrl.abort();
@@ -788,7 +1073,8 @@ function halt(){
   if($('companion').open)$('companion').close();
   resetFeed();target=null;clearTimeout(feedbackTimer);render();
   $('pause').innerHTML=icon('play')+'恢复';$('pause').classList.add('primary');
-  control=post({op:'pause'}).catch(()=>{message('已停止本页控制，后端暂停未确认',true)});
+  if(source==='remote')return;
+  control=post({op:'pause',source}).catch(()=>{message('已停止本页控制，后端暂停未确认',true)});
 }
 async function resume(){
   if(!paused||$('pause').disabled)return;
@@ -800,7 +1086,12 @@ async function resume(){
   }catch(e){message('恢复失败 · '+e.message,true)}finally{$('pause').disabled=false}
 }
 $('pause').onclick=()=>paused?resume():halt();
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();halt()}},true);
+document.addEventListener('keydown',e=>{
+  // Let the browser dismiss the topmost dialog. Holding Escape must not
+  // immediately pause capture after that dialog disappears.
+  if(e.key!=='Escape'||e.repeat||e.isComposing||e.defaultPrevented||document.querySelector('dialog[open]'))return;
+  e.preventDefault();halt('escape');
+},true);
 // Real browser measurements. Count only distinct decoded frames still selected at a visible rAF.
 const profile=(()=>{
  const arg=new URLSearchParams(location.search).get('profile');

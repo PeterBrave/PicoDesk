@@ -82,8 +82,9 @@ class InputPipe:
         with self._state:
             self._close_locked()
 
-    def _begin(self, serial, payload):
+    def _begin(self, serial, payload, current):
         with self._state:
+            if current and not current():raise OSError('Input cancelled')
             if self._serial != serial:
                 self._close_locked()
             if self._proc is None:
@@ -95,6 +96,7 @@ class InputPipe:
                 os.set_blocking(self._proc.stdin.fileno(), False)
             proc = self._proc
             # One atomic write, short enough for PIPE_BUF. Never complete a short write.
+            if current and not current():raise OSError('Input cancelled')
             if proc.poll() is not None or proc.stdin.write(payload) != len(payload):
                 raise OSError('Input pipe closed')
             return proc, proc.stdout.fileno()
@@ -124,7 +126,7 @@ class InputPipe:
                 raise OSError('Input was not confirmed')
             return
 
-    def send(self, serial, layer, args):
+    def send(self, serial, layer, args, current=None):
         command, ms = _command(serial, layer, args)
         # Do not queue clicks behind a slow request. Their window checks may expire.
         if not self._busy.acquire(blocking=False):
@@ -134,7 +136,7 @@ class InputPipe:
             tag = b'__PICO_INPUT_' + nonce + b'__:'
             payload = command + b" </dev/null; printf '\\n" + tag + b"%d\\n' \"$?\"\n"
             deadline = time.monotonic() + _ACK_SECONDS + ms / 1000
-            proc, fd = self._begin(serial, payload)
+            proc, fd = self._begin(serial, payload, current)
             self._ack(proc, fd, b'\n' + tag, deadline)
         except (OSError, ValueError, subprocess.SubprocessError):
             self.close()

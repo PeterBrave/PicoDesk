@@ -51,7 +51,7 @@ FAST_STATUS=r"""getprop ro.product.model; getprop ro.product.manufacturer; dumps
 }
 ' & dumpsys window windows | awk '/Window #|taskId |Frames: parent=|isOnScreen=|mHasSurface=/ {
   if ($0~/^  Window #[0-9]+ /) {
-    if (match($0,/^  Window #[0-9]+ Window\{[^ ]+ u[0-9]+ [A-Za-z_0-9.]+(\/[A-Za-z_0-9.$]+)?\}/))print substr($0,RSTART,RLENGTH)
+    if (match($0,/^  Window #[0-9]+ Window\{[^ ]+ u[0-9]+ [^}]+\}/))print substr($0,RSTART,RLENGTH)
     else print "  Window #0 UNEXPECTED_HEADER"
     next
   }
@@ -60,6 +60,10 @@ FAST_STATUS=r"""getprop ro.product.model; getprop ro.product.manufacturer; dumps
   if ($0~/isOnScreen=true/)print "isOnScreen=true"
   if ($0~/mHasSurface=true/)print "mHasSurface=true"
 }'; wait"""
+# The input path has its own pipe. Never queue behind app enumeration, USB
+# mapping maintenance or an unrelated status poll. Re-read wake, focus and
+# geometry on every dispatch; do not use the last displayed snapshot.
+INPUT_STATUS=FAST_STATUS.replace("dumpsys battery | grep '  level:' & ","")
 class StatusReader:
     def __init__(self):
         self.p=None
@@ -74,7 +78,7 @@ class StatusReader:
                 except (OSError,subprocess.TimeoutExpired):
                     p.kill();p.wait()
                 p.stdout.close()
-    def sample(self,serial):
+    def sample(self,serial,*,input_check=False):
         with self.lock:
             if not self.p or self.p.poll() is not None:
                 self.close()
@@ -84,8 +88,10 @@ class StatusReader:
             tag=secrets.token_hex(20)
             finish=(tag+'\n').encode()
             # There is deliberately no arbitrary command argument.
-            p.stdin.write((FAST_STATUS+'; echo '+tag+'\n').encode())
-            until=time.monotonic()+2.6;packet=bytearray()
+            query=INPUT_STATUS if input_check else FAST_STATUS
+            payload=(query+'; echo '+tag+'\n').encode()
+            if p.stdin.write(payload)!=len(payload):raise OSError('status write interrupted')
+            until=time.monotonic()+(.65 if input_check else 2.6);packet=bytearray()
             while not packet.endswith(finish):
                 left=until-time.monotonic()
                 if left<=0 or not select.select([p.stdout],[],[],left)[0]:raise TimeoutError()
@@ -93,7 +99,7 @@ class StatusReader:
                 if not chunk or len(packet)>1200000:raise IOError('closed status channel')
                 packet.extend(chunk)
             body=packet[:-len(finish)].decode('utf8','replace')
-            if 'UNEXPECTED_HEADER' in body or not ('mWakefulness=' in body and 'level:' in body and 'Window #' in body and
+            if 'UNEXPECTED_HEADER' in body or not ('mWakefulness=' in body and (input_check or 'level:' in body) and 'Window #' in body and
                     len(body.splitlines())>2 and body.splitlines()[1].strip().lower()=='pico'):
                 raise IOError('incomplete status sample')
             return body
@@ -128,6 +134,9 @@ def parse(s):
         if v['pkg']=='com.picoxr.systemui' and not v['task']: v['name']='系统浮窗'
         v['sig']=(v['id'],v['task'],v['container'],v['w'],v['h'],tuple(v['parts']))
         out.append(v)
+    if sum(w['focused'] for w in out)>1:
+        # A package alone cannot distinguish several windows of the same app.
+        for w in out:w['focused']=False
     return sorted(out,key=lambda w:(not w['focused'],w['pkg'] in ('com.picoxr.launcher','com.picoxr.systemui')))
 
 def point(data,key):
@@ -142,6 +151,7 @@ class Device:
         self._pipe_lock=threading.Lock()
         self._pipes={}
         self.input_pipe=InputPipe(adb)
+        self.input_status=StatusReader()
         self.status_reader=StatusReader();self.checked=0;self.commandkey=secrets.token_hex(24);self.voice=False;self.serial=None;self.apps={};self.appTime=0;self.cache=None;self.last=0;self.lock=threading.Lock()
         self.connected=False;self.owns=False;self.mapping=False;self.lastmap=0
     def call(self,*args,**kw):
@@ -167,6 +177,7 @@ class Device:
         self.owns=self.mapping=True
     def close_channels(self):
         self.status_reader.close()
+        self.input_status.close()
         self.input_pipe.close()
         self.close_capture()
     def close_capture(self):
@@ -181,10 +192,33 @@ class Device:
                 if re.search(r'tcp:8788\s+tcp:8788\b',self.call('reverse','--list')):
                     self.call('reverse','--remove','tcp:8788')
             except Problem:pass
+    def validate_target(self):
+        serial=self.serial
+        if not serial or not self.connected:raise Problem('请先连接头显。')
+        try:
+            s=self.input_status.sample(serial,input_check=True)
+        except (OSError,ValueError):
+            self.input_status.close()
+            if not self.connected or self.serial!=serial:raise Problem('头显连接已变化。')
+            # A vendor window or slow metadata query can invalidate a compact
+            # sample. Re-query metadata only, before any touch is submitted.
+            try:
+                s=self.call('shell',STATUS,timeout=1.25)
+            except (Problem,OSError,ValueError):
+                raise Problem('窗口校验未完成，未发送操作。请检查最新画面。') from None
+            lines=s.splitlines()
+            if (len(lines)<3 or lines[1].strip().lower()!='pico' or
+                    not re.search(r'(?m)^\s*mWakefulness=\w+',s) or 'Window #' not in s):
+                raise Problem('窗口校验信息不完整，未发送操作。')
+        if not self.connected or self.serial!=serial:raise Problem('头显连接已变化。')
+        return dict(awake='mWakefulness=Awake' in s, windows=parse(s))
+
     def inspect(self,force=False):
         with self.lock:
             if not force and self.cache and time.monotonic()-self.last<.8: return self.cache
-            if not self.connected:self.attach()
+            if not self.connected:
+                self.mapping=False
+                self.attach()
             try:
                 try:s=self.status_reader.sample(self.serial)
                 except (OSError,ValueError):
@@ -208,7 +242,7 @@ class Device:
                 return self.cache
             except Problem:
                 self.close_channels()
-                self.cache=None;self.connected=False;self.mapping=False;raise
+                self.cache=None;self.connected=False;self.mapping=False;self.lastmap=0;raise
     def screen(self,w):
         if w:
             a,b=w['w'],w['h']
@@ -240,7 +274,7 @@ class Device:
     def key(self,key):
         if key not in KEYS:raise Problem('不支持这个按键',400)
         self.call('shell','input','keyevent','KEYCODE_'+key)
-    def touch(self,d,w):
+    def touch(self,d,w,current=None):
         x,y=device_coords(w,point(d,'x'),point(d,'y'))
         if d['op']=='tap':args=['tap',x,y]
         else:
@@ -249,7 +283,7 @@ class Device:
             if type(ms)!=int:raise Problem('滑动时间无效',400)
             args=['swipe',x,y,x2,y2,max(80,min(1500,ms))]
         try:
-            self.input_pipe.send(self.serial,w['id'],args)
+            self.input_pipe.send(self.serial,w['id'],args,current=current)
         except (OSError,ValueError):
             # A late acknowledgement does not prove a tap failed. Never repeat it.
             raise Problem('未收到点按或滑动回执，未重复发送。')

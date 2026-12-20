@@ -76,7 +76,7 @@ class USB:
                      'error': b'Error: rejected\n'+marker+b'0\n'}[self.ack]
         else:
             instruction, end = line.rsplit(b'; echo ', 1)
-            if instruction == device.FAST_STATUS.encode():
+            if instruction in (device.FAST_STATUS.encode(),device.INPUT_STATUS.encode()):
                 self.samples += 1
                 reply = self.snapshot.encode() + end
             elif instruction.startswith(b'screencap --spatial --size '):
@@ -214,7 +214,45 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(self.usb.touches, [b'input tap 960 270 --layerid 70',
                          b'input swipe 960 270 1919 1079 260 --layerid 70'])
         self.assertEqual(self.usb.samples, 3)
-        self.assertEqual(len(self.usb.clients), 3)  # status, frame and input
+        self.assertEqual(len(self.usb.clients), 4)  # status, frame, validation and input
+
+    def test_aim_checks_latest_focus(self):
+        fid=self.frame()['X-Frame-Id']
+        aim=dict(frame=fid,x=.2,y=.3,click=False,jpeg=base64.b64encode(JPEG).decode())
+        self.usb.snapshot=status(focus='w002')
+        self.dev.inspect(force=True)
+        with self.assertRaises(device.Problem):self.action('aim',**aim)
+        self.agent.point.assert_not_called()
+        self.usb.snapshot=status()
+        self.dev.inspect(force=True)
+        self.action('aim',**aim)
+        self.agent.point.assert_called_once_with(JPEG,.2,.3,False)
+        self.clock+=3
+        with self.assertRaises(device.Problem):self.action('aim',**aim)
+
+    def test_shared_video_mouse_uses_recent_frame_and_owner(self):
+        video=api.USBVideo()
+        with patch.object(api,'video',video):
+            s=video.reserve('f'*32)
+            s.consumer=True
+            s.peer=Mock()
+            s.recent.append(('5',time.monotonic()))
+            params=dict(videoSession=s.owner,videoFrame='5')
+            for op in ('tap','swipe','text','key','launch','mouseClick'):
+                with self.assertRaises(device.Problem):self.action(op)
+            with self.assertRaises(device.Problem):self.action('mouseClick',videoSession='0'*32,videoFrame='5')
+            self.action('mouseClick',**params)
+            s.recent.clear()
+            s.recent.append(('5',time.monotonic()-2))
+            with self.assertRaises(device.Problem):self.action('mouseClick',**params)
+            video.stop()
+            self.frame('fov')
+            with self.assertRaises(device.Problem):self.action('mouseClick',**params)
+            self.mouse.handle.assert_called_once()
+
+    def test_ambiguous_package_is_not_a_focused_layer(self):
+        raw=status().replace('example.two','example.one').replace('mCurrentFocus=','unavailable=')
+        self.assertFalse(any(w['focused'] for w in device.parse(raw)))
 
     def test_live_validation_beats_fresh_cache(self):
         fid = self.frame()['X-Frame-Id']

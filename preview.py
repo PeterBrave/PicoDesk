@@ -23,6 +23,7 @@ class Preview:
         self.current=None
         self.last=None
         self.nextStart=0.
+        self.previousStart=-1.
         self.defer=0.
         self.outstanding=0
         self.count=0
@@ -60,6 +61,11 @@ class Preview:
         finally:
             with self.cv:
                 self.defer=0
+                # Start the first post-input capture immediately if a slot is
+                # free, without colliding with a recently started capture.
+                if self.outstanding<2 and self.current!='fov':
+                    earliest=self.previousStart+.065 if self.outstanding else 0.
+                    self.nextStart=min(self.nextStart,max(time.monotonic(),earliest))
                 self.cv.notify_all()
     def _choose(self,now):
         for k,entry in list(self.waiter.items()):
@@ -87,6 +93,7 @@ class Preview:
         if not self._usable(w):
             entry['error']='窗口不可用或设备已休眠。';entry['until']=0;self.cv.notify_all()
             return
+        self.previousStart=now
         self.nextStart=now+(self.gap if w else 0)
         self.outstanding+=1
         return k,entry,self.epoch
