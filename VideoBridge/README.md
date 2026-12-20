@@ -2,7 +2,11 @@
 
 此模块使用 Android 14 及以上版本的 [MediaProjection](https://developer.android.com/media/grow/media-projection) 和 [MediaCodec](https://developer.android.com/reference/android/media/MediaCodec)。它不需要麦克风或存储权限，也不采集音频。分享范围以头显的系统选择器为准。
 
-## 在 Mac 构建和安装
+## 安装已签名版本
+
+[下载快速启动包](https://github.com/PeterBrave/PicoDesk/releases/latest/download/PicoDesk-macOS.zip)，解压后按[快速启动指南](../docs/quickstart.md)安装。发布签名与本地测试签名不同，后续更新请保持相同来源。
+
+## 在 Mac 从源码构建和安装
 
 准备 JDK 17 或 21、Android SDK Platform 35、Build Tools 35.0.0、ADB、zip 和 openssl。按需设置 `JAVA_HOME`、`ANDROID_HOME`。在仓库根目录运行以下命令。安装命令仅适用于已授权且仅连接一台目标设备的情形。
 
@@ -22,7 +26,7 @@ adb -d install -r "$VIDEO_BRIDGE_HOME/build/VideoBridge.apk"
 
 ## 兼容性和验证范围
 
-- 头显可能不提供系统共享选择器、单应用选项或最终 XR 合成视野。受保护内容可能显示黑屏。无法共享时可用原有 USB 空间截图或官方投屏。画面不能直接作为 PICO 窗口点击坐标。
+- 头显可能不提供系统共享选择器、单应用选项或最终 XR 合成视野。受保护内容可能显示黑屏。无法共享时可用原有 USB 空间截图或官方投屏。视频帧没有窗口坐标。可选的 Mac 画面点按依靠二维特征匹配，详见[限制与原理](../docs/guide.md#usb-视频与画面点按)。
 - 视频使用 H.264，最长边不超过 1440 像素，目标上限 30 帧/秒。实际速度取决于系统、编码器和内容变化。
 - 没有新画面约 0.5 秒后，发送端请求编码器[补发上一画面](https://developer.android.com/reference/android/media/MediaFormat#KEY_REPEAT_PREVIOUS_FRAME_AFTER)。系统接口只约定补发一次。首帧成功后若持续静止，发送端每 1.5 秒发送一个独立心跳，接收端可据此保留当前画面。心跳不计入视频帧数，只表明发送端仍在线。接收或解码的帧数可能包含补帧，不能据此推断真实画面更新率或头显渲染帧率。
 - 本机离线测试覆盖握手、拒绝响应、关键帧参数集、分片、大小限制、大端帧头、模拟的 60 秒静止和恢复后的时间戳。此测试不连接设备，不证明目标机的系统授权、编码或端到端帧率。

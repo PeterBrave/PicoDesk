@@ -375,6 +375,8 @@ def publish_status():
     out['mouseReady']=False
     out['nativeInstalled']=bool(out['online'] and dev.caption_package())
     out['orbInstalled']=bool(out['online'] and ORB in dev.apps)
+    out['captureInstalled']=(ROOT/'SkydiveCapture').is_file()
+    out['skyControl']=sky.started
     if out['awake'] and not paused:
         try:out['mouseReady']=mouse.connect(dev)
         except Problem:pass
@@ -897,8 +899,8 @@ def main():
     try:
         if (ROOT/'SkyStatus').is_file() and (ROOT/'Orbit Voice Bridge.app/Contents/MacOS/Orbit Voice Bridge').is_file():
             sky.start()
-        else:
-            print('仅使用 USB 控制台。需要 Skydive 集成时，请先运行 ./build-mac.sh。',flush=True)
+        elif not (ROOT/'SkydiveCapture').is_file():
+            print('投屏和留言可独立使用。需要同步回复时，请先停止服务，再用 bash start.command --captions 启动。',flush=True)
         dev.voice='--commands' in sys.argv;sky.voice(dev.voice)
         publish_status()
         if '--open' in sys.argv:webbrowser.open('http://127.0.0.1:8787/')

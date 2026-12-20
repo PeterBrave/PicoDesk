@@ -183,7 +183,7 @@ section:nth-child(n+3){border-top:1px solid var(--line)}
 <div class="segments"><button id="fov"><i data-i="eye"></i>头显视野</button><button id="window" title="直接点击应用内容。使用 USB 视频时，切换到此模式将结束共享。"><i data-i="pointer"></i>窗口点按</button></div>
 <button id="usbVideo" hidden title="由头显授权，通过 USB 传输视频，本地匹配焦点窗口。画面点按可关闭。" aria-pressed="false">USB 视频</button>
 <button id="castButton" hidden title="需先在 Mac 打开 PICO 官方投屏。仅选择投屏窗口或标签页，不共享音频。">接入投屏窗口</button>
-<div id="mouseTools"><button id="directTouch" hidden aria-pressed="false" title="直接点击或拖动视频中的焦点应用，再点关闭。定位不准不会点击。">画面点按</button><button id="mouse" aria-pressed="false" disabled>系统鼠标</button><button class="primary" id="mouseClick" disabled>按当前指针点击</button></div>
+<div id="mouseTools"><button id="directTouch" hidden aria-pressed="false" title="直接点击或拖动视频中的焦点应用，再点关闭。匹配失败会取消，匹配成功仍可能偏移。">画面点按</button><button id="mouse" aria-pressed="false" disabled>系统鼠标</button><button class="primary" id="mouseClick" disabled>按当前指针点击</button></div>
 <div id="swipes" hidden><button id="swipeUp" title="向上短滑当前窗口">上滑</button><button id="swipeDown" title="向下短滑当前窗口">下滑</button><button id="fastSwipe" title="快速滑动开启后，长距离上下滑动按 160 毫秒发送。按住 Shift 可按原时长拖动。" aria-pressed="true">快速滑动</button></div>
 <span id="screenTitle" class="ellipsis"></span>
 </div>
@@ -229,7 +229,7 @@ section:nth-child(n+3){border-top:1px solid var(--line)}
 </main>
 <dialog id="companion" aria-labelledby="followTitle">
 <div class="heading"><h2 id="followTitle">Orbit 随行</h2><button class="link" id="closeCompanion">关闭</button></div>
-<p><span id="orbTip">字幕与小花可以悬浮在其他应用上方。PICO 系统决定空间位置。</span><span id="notInstalled">请先在 PICO 安装 Orbit 随行。未安装时仍可投屏和操作。</span></p>
+<p><span id="orbTip">字幕与小花可以悬浮在其他应用上方。PICO 系统决定空间位置。</span><span id="readerTip" hidden>在头显选「在原生面板中显示」，或授权后点「显示悬浮字幕」。关闭此弹窗后，可用「给我留言」测试连接。</span><span id="notInstalled">只看留言和回复，可安装下载包里的 NativeReply.apk。需要小花和口令，请从源码构建 Orbit 随行。投屏无需字幕应用。</span></p>
 <div class="heading"><span id="viewState">等待连接</span><button id="startCompanion" class="primary">打开原生字幕</button></div>
 <div id="orbOptions" style="margin:14px 0 18px">
 <div style="display:flex;gap:6px;flex-wrap:wrap"><button id="orbLeft">球在左侧</button><button id="orbRight">球在右侧</button><button id="orbWindow">可拖动窗口</button><button id="orbOff">关闭悬浮球</button></div>
@@ -237,13 +237,15 @@ section:nth-child(n+3){border-top:1px solid var(--line)}
 <p>仅限窗口点按，需随行 1.4。缩略图经 USB 回传给已配对的头显，不保存。</p>
 <p>长字幕可在小花上方直接上下拖动。左键申请或确认启动，中间 × 退出 Mac 上的 Skydive，右键重新定位随行窗口。</p>
 </div>
+<div id="skyControls">
 <div class="heading sub"><b>Skydive</b><span id="skyLive" role="status"></span></div>
 <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button id="skyStart" class="primary">启动语音</button><button id="skyStop">退出 Skydive</button><button id="voiceArm">开启口令</button></div>
 <p id="skyTitle" style="font-weight:600;color:#245aad" hidden></p><p id="voiceHelp"></p>
 <p>PICO 麦克风通过 USB 传给 Mac 识别本地口令。说「小花启动」，看到提示后 12 秒内说「确认启动」。说「小花退出」彻底关闭。后台聆听也消耗用量，暂停控制台不会退出 Skydive。</p>
+</div>
 <div class="heading sub"><b>Skydive 回复</b><button id="captions">开启回复同步</button></div>
 <p id="captionStatus" role="status">未开启</p>
-<p>通过 USB 同步 Mac 小花原窗和当前可见的文字气泡。文字识别可能有误。识别较慢时会直接重排字形。</p>
+<p id="replyTip"></p>
 <p>也可用画面下方的「给我留言」直接向头显发送文字。</p>
 <p id="companionMsg" role="status"></p>
 </dialog>
@@ -817,6 +819,15 @@ function companionStatus(online){
   const wanted=device.captionWanted??enabled;
   $('notInstalled').hidden=installed;
   $('orbTip').hidden=!device.orbInstalled;
+  $('readerTip').hidden=!installed||!!device.orbInstalled;
+  $('followTitle').textContent=device.orbInstalled?'Orbit 随行':'原生字幕';
+  $('skyControls').hidden=!device.skyControl;
+  $('replyTip').textContent=device.orbInstalled&&device.skyControl===false?
+    '完整悬浮球需要在源码目录运行 ./build-mac.sh。使用快速启动包时，请安装 NativeReply.apk，从「全部应用」打开「随行字幕」。':
+    device.captureInstalled===false?
+    '如需同步 Mac 上的回复，请停止控制台，再用 bash start.command --captions 启动。':
+    device.orbInstalled?'通过 USB 同步 Mac 小花原窗和当前可见的文字气泡。文字识别可能有误，识别较慢时会重排字形。':
+    '同步 Mac 上当前可见的 Skydive 回复图像。需要在 Mac 授予屏幕录制权限。';
   const sky=device.skydive||{};
   const label={on:'聆听中',idle:'待命 · 未聆听',muted:'已静音',off:'已关闭',pending:'等待确认',working:'任务中',unknown:'状态未知'}[sky.state]||'未连接';
   $('skyLive').textContent=label;
@@ -832,7 +843,7 @@ function companionStatus(online){
   if(!connected)aim.cancel();
   for(const el of $('orbOptions').querySelectorAll('button'))el.disabled=companionBusy||!online||!installed;
 
-  $('note').placeholder=installed?'通过原生字幕显示回复':'请先安装 Orbit 随行';
+  $('note').placeholder=installed?'通过原生字幕显示回复':'请先安装随行字幕或 Orbit 随行';
   $('follow').classList.toggle('linked',connected);
   $('follow').classList.toggle('captured',enabled&&!paused);
   $('follow').title=(connected?'原生字幕已连接':'原生字幕未连接')+' · '+(device.captionStatus||'回复同步未开启');
@@ -843,7 +854,7 @@ function companionStatus(online){
   $('startCompanion').disabled=companionBusy||!online||!installed;
   $('captionStatus').textContent=[device.captionStatus||(enabled?'已开启':'未开启'),device.captionOutput].filter(Boolean).join(' · ');
   $('captions').textContent=wanted?'停止回复同步':'开启回复同步';
-  $('captions').disabled=companionBusy||paused||(!wanted&&(!installed||!online));
+  $('captions').disabled=companionBusy||paused||(!wanted&&(!installed||!online||device.captureInstalled===false));
   $('captions').setAttribute('aria-pressed',String(wanted));
   $('note').disabled=$('noteForm').querySelector('button').disabled=!online||!installed;
 }

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1160" height="762" viewBox="0 0 1160 762" role="img" aria-labelledby="title desc">
   <title id="title">PicoDesk 架构图</title>
-  <desc id="desc">左侧是基础投屏。PICO 的窗口或头显视野经 USB 和 ADB 传入 Mac 本地服务，再由浏览器显示，点击和键盘操作沿反向路径送回头显。右侧是可选随行功能。Mac 采集 Skydive 的回复和状态，通过 ADB 反向映射的本机端口传给头显应用。开启口令后，麦克风音频送到 Mac 本地识别。</desc>
+  <desc id="desc">左侧是基础投屏。可选的 H.264 视频经 8788 发送到 Mac，由浏览器通过 8787 读取。PICO 的窗口或头显视野经 USB 和 ADB 传入 Mac 本地服务，再由浏览器显示，点击和键盘操作沿反向路径送回头显。右侧是可选随行功能。Mac 采集 Skydive 的回复和状态，通过 ADB 反向映射的本机端口传给头显应用。开启口令后，麦克风音频送到 Mac 本地识别。</desc>
   <style>
     text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; fill: #122338 }
     .host { font-size: 23px; font-weight: 700 }
@@ -66,8 +66,8 @@
   <text class="light" x="66" y="418">帧调度、目标窗口校验、输入派发</text>
   <rect x="682" y="348" width="90" height="36" rx="9" fill="#c1f3e4"/>
   <text class="port teal" x="727" y="373" text-anchor="middle">8788</text>
-  <text class="host white" x="790" y="374">随行接口</text>
-  <text class="light" x="682" y="418">窗口采集、字幕识别、本地口令识别</text>
+  <text class="host white" x="790" y="374">视频与随行接口</text>
+  <text class="light" x="682" y="418">视频接收、回复同步、本地口令识别</text>
 
   <rect x="0" y="500" width="1160" height="222" fill="#e7eef7"/>
   <path d="M0 500H1160" stroke="#acbed4" stroke-dasharray="6 6" stroke-width="1.6"/>
@@ -86,7 +86,7 @@
 
   <rect class="paper" x="40" y="560" width="464" height="113" rx="17"/>
   <text class="name" x="66" y="607">PICO OS 6</text>
-  <text class="body" x="66" y="645">应用窗口与头显合成画面</text>
+  <text class="body" x="66" y="645">应用窗口、头显视野、可选 H.264 视频</text>
   <rect class="paper" x="656" y="560" width="464" height="113" rx="17"/>
   <text class="name" x="682" y="607">Orbit 随行</text>
   <text class="body" x="682" y="645">跨应用悬浮字幕、快捷按钮、可选麦克风</text>
@@ -96,5 +96,5 @@
     <path d="M50 717h4m12 0h4"/>
   </g>
   <text class="host" x="92" y="729">PICO Space Pro</text>
-  <text class="body" x="1118" y="729" text-anchor="end">随行应用经 adb reverse 访问本机 8788 端口</text>
+  <text class="body" x="1118" y="729" text-anchor="end">视频与随行应用经 adb reverse 访问本机 8788 端口</text>
 </svg>
